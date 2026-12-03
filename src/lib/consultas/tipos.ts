@@ -65,8 +65,26 @@ export interface ProvedorCNPJ {
   consultarCNPJ(cnpj: string): Promise<ResultadoConsulta<DadosCNPJ>>;
 }
 
+/** Dados cadastrais de pessoa física (bureau), usados para preencher o cadastro do sócio só com o CPF. */
+export interface DadosPessoaFisica {
+  nome?: string;
+  dataNascimento?: string; // AAAA-MM-DD
+  nomeMae?: string;
+  email?: string;
+  telefone?: string;
+  cep?: string;
+  logradouro?: string;
+  numero?: string;
+  complemento?: string;
+  bairro?: string;
+  municipio?: string;
+  uf?: string;
+  bruto: unknown;
+}
+
 export interface ProvedorCredito {
   nome: string;
+  consultarCadastroCPF?(cpf: string): Promise<ResultadoConsulta<DadosPessoaFisica>>;
   consultarCPF(cpf: string): Promise<ResultadoConsulta<ResultadoCredito>>;
   consultarCNPJ(cnpj: string): Promise<ResultadoConsulta<ResultadoCredito>>;
 }

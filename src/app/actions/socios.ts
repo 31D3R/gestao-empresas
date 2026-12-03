@@ -5,13 +5,13 @@ import { db } from "@/lib/db";
 import { removerVinculo, salvarVinculo } from "@/lib/vinculos";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { soDigitos, validarCPF } from "@/lib/documentos";
-import { consultarCreditoSocio } from "@/lib/consultas/servico";
+import { consultarCadastroCPF, consultarCreditoSocio } from "@/lib/consultas/servico";
+import { normalizarNome, procurarCPFnosQSA, vincularSociosDaReceita } from "@/lib/qsa";
+import type { SocioQSA } from "@/lib/consultas";
 import { TEXTO_CONSENTIMENTO } from "@/lib/lgpd";
 import { DIAS_CONVITE, hashCodigo, novoCodigo } from "@/lib/convite";
 import { urlApp } from "@/lib/presenca/instagram";
 import { headers } from "next/headers";
-import { normalizarNome, procurarCPFnosQSA, vincularSociosDaReceita } from "@/lib/qsa";
-import type { SocioQSA } from "@/lib/consultas";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -43,20 +43,50 @@ function camposSocio(form: FormData) {
 }
 
 /**
- * Prévia do CPF digitado no cadastro de sócio (sem custo): confere os dígitos, avisa se já existe
- * e procura o nome no quadro societário das empresas cadastradas.
+ * Novo sócio só com o CPF (pedido do Elder, 03/12): busca os dados cadastrais no bureau (R$ 0,16),
+ * completa o nome pelo quadro da Receita se preciso, cadastra, liga às empresas e consulta o nome limpo.
+ * Só pede o nome quando nem o bureau nem a Receita trazem.
  */
-export async function previaCPF(cpfDigitado: string) {
-  await exigir(...EQUIPE);
+export async function cadastrarPorCPF(cpfDigitado: string, consentiu: boolean, nomeDigitado?: string) {
+  const u = await exigir(...EQUIPE);
   const cpf = soDigitos(cpfDigitado);
   if (!validarCPF(cpf)) return { erro: "CPF inválido. Confira os números." };
   const existente = await db.socio.findUnique({ where: { cpf }, select: { id: true, nome: true } });
   if (existente) return { existente };
+
+  const nomeManual = (nomeDigitado ?? "").trim();
+  const cad = nomeManual ? null : await consultarCadastroCPF(cpf, u.id);
+  const d = cad?.ok ? cad.dados : undefined;
   const achados = await procurarCPFnosQSA(cpf);
-  const nomes = [...new Set(achados.map((a) => normalizarNome(a.nome)))];
-  // Dígitos do meio iguais com nomes diferentes: pode ser outra pessoa, então não preenche sozinho
-  if (nomes.length !== 1) return { achados, nome: null };
-  return { achados, nome: achados[0].nome };
+  const nomesQSA = [...new Set(achados.map((a) => normalizarNome(a.nome)))];
+  const nome = nomeManual || d?.nome || (nomesQSA.length === 1 ? achados[0].nome : "");
+  if (!nome) return { pedirNome: true, aviso: cad && !cad.ok ? `O bureau não trouxe os dados (${cad.erro}).` : "O bureau não trouxe o nome." };
+
+  // Outro clique pode ter cadastrado o mesmo CPF enquanto o bureau respondia
+  if (await db.socio.findUnique({ where: { cpf } })) return { erro: "Este CPF acabou de ser cadastrado. Abra a lista de sócios." };
+  const novo = await db.socio.create({
+    data: {
+      cpf, nome,
+      dataNascimento: d?.dataNascimento ? new Date(d.dataNascimento) : null,
+      nomeMae: d?.nomeMae ?? null, email: d?.email ?? null, telefone: d?.telefone ?? null,
+      cep: d?.cep ?? null, logradouro: d?.logradouro ?? null, numero: d?.numero ?? null, complemento: d?.complemento ?? null,
+      bairro: d?.bairro ?? null, municipio: d?.municipio ?? null, uf: d?.uf ?? null,
+      consentimentoConsulta: consentiu,
+      consentimentoEm: consentiu ? new Date() : null,
+      consentimentoTexto: consentiu ? TEXTO_CONSENTIMENTO : null,
+      consentimentoOrigem: consentiu ? "EQUIPE" : null,
+      situacaoCredito: "NAO_CONSULTADO",
+    },
+  });
+  if (cad?.consultaId) await db.consulta.update({ where: { id: cad.consultaId }, data: { socioId: novo.id } });
+  // Liga às empresas cujo quadro da Receita mostra este sócio (mesmo nome e dígitos do meio do CPF)
+  for (const empresaId of new Set(achados.map((a) => a.empresaId))) {
+    const e = await db.empresa.findUnique({ where: { id: empresaId }, select: { dadosReceita: true } });
+    await vincularSociosDaReceita(empresaId, (e?.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []);
+  }
+  const credito = await consultarCreditoSocio(novo.id, u.id, true);
+  revalidatePath("/socios");
+  return { id: novo.id, credito: credito.msg };
 }
 
 export async function salvarSocio(id: string | null, _: unknown, form: FormData) {
@@ -80,16 +110,6 @@ export async function salvarSocio(id: string | null, _: unknown, form: FormData)
         situacaoCredito: "NAO_CONSULTADO",
       },
     });
-    // Liga às empresas cujo quadro da Receita mostra este sócio (mesmo nome e dígitos do meio do CPF)
-    for (const a of await procurarCPFnosQSA(cpf)) {
-      const e = await db.empresa.findUnique({ where: { id: a.empresaId }, select: { dadosReceita: true } });
-      await vincularSociosDaReceita(a.empresaId, ((e?.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []));
-    }
-    // Pedido do Elder (03/12): ao cadastrar pelo CPF, já consulta o nome limpo
-    if (form.get("consultarAoCadastrar") === "on") {
-      const u = await exigir(...EQUIPE);
-      await consultarCreditoSocio(novo.id, u.id, true);
-    }
     redirect(`/socios/${novo.id}`);
   }
 
