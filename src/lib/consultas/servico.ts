@@ -17,6 +17,10 @@ import type { DadosCNPJ } from "./tipos";
 const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
 // Falha costuma ser instabilidade do órgão: tenta de novo no dia seguinte (o cron faz isso sozinho)
 const DIAS_FALHA = 1;
+const DIAS_FALHA_PERMANENTE = 30;
+/** Erro que não se resolve sozinho: falta login/certificado/parâmetro ou o órgão não é atendido. */
+export const falhaPermanente = (erro?: string | null) =>
+  /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic/i.test(erro ?? "");
 const TEXTO_SITUACAO = {
   NEGATIVA: "em dia",
   POSITIVA_COM_EFEITO_NEGATIVA: "em dia (positiva com efeito de negativa)",
@@ -79,17 +83,29 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
   const ult = ultimasPorTipo(e.certidoes);
   const passos: Passo[] = [];
   const alvo = { cnpj: e.cnpj, uf: e.uf, municipio: e.municipio, inscricaoEstadual: e.inscricaoEstadual, inscricaoMunicipal: e.inscricaoMunicipal };
-  // Não insiste todo dia numa certidão que falhou há pouco (ex.: prefeitura sem integração): espera DIAS_FALHA
-  const falhas = forcar ? [] : await db.consulta.findMany({
-    where: { empresaId, sucesso: false, criadoEm: { gt: diasAtras(DIAS_FALHA) }, tipo: { in: TIPOS_CERTIDAO.map((t) => `CERTIDAO_${t.tipo}` as const) } },
-    select: { tipo: true, erro: true, criadoEm: true },
+  // Não insiste numa certidão que falhou há pouco. Instabilidade do órgão: tenta no dia seguinte.
+  // Falta de dado que só a empresa tem (login gov.br, certificado, município sem integração): espera 30 dias,
+  // para o cron não pagar a mesma falha todo dia.
+  const recentes = forcar ? [] : await db.consulta.findMany({
+    where: { empresaId, criadoEm: { gt: diasAtras(DIAS_FALHA_PERMANENTE) }, tipo: { in: TIPOS_CERTIDAO.map((t) => `CERTIDAO_${t.tipo}` as const) } },
+    orderBy: { criadoEm: "desc" },
+    select: { tipo: true, sucesso: true, erro: true, criadoEm: true },
   });
-  for (const f of falhas.filter((f, i) => falhas.findIndex((g) => g.tipo === f.tipo) === i)) {
+  const pular = new Set<string>();
+  for (const f of recentes.filter((f, i) => recentes.findIndex((g) => g.tipo === f.tipo) === i)) {
+    if (f.sucesso) continue;
+    const permanente = falhaPermanente(f.erro);
+    if (!permanente && f.criadoEm < diasAtras(DIAS_FALHA)) continue;
     const t = TIPOS_CERTIDAO.find((x) => `CERTIDAO_${x.tipo}` === f.tipo)!;
+    pular.add(f.tipo);
     if (statusCertidao(ult.get(t.tipo)) !== "OK")
-      passos.push({ item: t.nome, ok: false, msg: `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática amanhã, ou marque "consultar de novo".`, custo: 0 });
+      passos.push({
+        item: t.nome, ok: false, custo: 0,
+        msg: permanente
+          ? `Não dá para emitir automático (${f.erro}). Registre esta certidão à mão. Nova tentativa só em ${DIAS_FALHA_PERMANENTE} dias ou se marcar "consultar de novo".`
+          : `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática amanhã, ou marque "consultar de novo".`,
+      });
   }
-  const pular = new Set(falhas.map((f) => f.tipo));
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
   const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
   const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
