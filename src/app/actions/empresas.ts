@@ -9,7 +9,8 @@ import { soDigitos, validarCNPJ, validarCPF } from "@/lib/documentos";
 import { confereComReceita, normalizarNome } from "@/lib/qsa";
 import type { SocioQSA } from "@/lib/consultas";
 import { provedorCNPJ } from "@/lib/consultas";
-import { atualizarTudo, camposDaReceita, type Passo } from "@/lib/consultas/servico";
+import { camposDaReceita, prepararConsultas } from "@/lib/consultas/servico";
+import { rodarEmSegundoPlano } from "@/lib/consultas/segundo-plano";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -48,20 +49,12 @@ export async function consultarCNPJ(_: unknown, form: FormData) {
     },
   });
   if (!r.ok) return { erro: r.erro ?? "Não foi possível consultar." };
-  // Depois de responder, já roda certidões, crédito do CNPJ e CPF dos sócios autorizados.
+  // Já marca o que vai ser consultado e, depois de responder, roda tudo em segundo plano.
   // O cache de cada consulta evita cobrar de novo o que ainda está válido.
   const id = empresaId!;
-  after(async () => {
-    try {
-      await atualizarTudo(id, s.id);
-      revalidatePath(`/empresas/${id}`);
-      revalidatePath("/");
-    } catch (e) {
-      console.error("consultas automáticas após cadastro:", (e as Error).message);
-    }
-  });
+  if (await prepararConsultas(id)) rodarEmSegundoPlano(id, s.id, false);
   revalidatePath("/empresas");
-  redirect(`/empresas/${id}?consultando=1`);
+  redirect(`/empresas/${id}`);
 }
 
 export async function salvarEmpresa(id: string, _: unknown, form: FormData) {
@@ -113,16 +106,13 @@ export async function excluirEmpresa(id: string) {
   redirect("/empresas");
 }
 
-/**
- * Atualiza Receita, certidões, crédito do CNPJ e CPF dos sócios (com consentimento).
- * forcar=true ignora o cache e paga de novo as consultas.
- */
-export async function atualizarConsultas(empresaId: string, forcar: boolean): Promise<{ passos: Passo[] }> {
+/** Botão "Atualizar consultas": começa na hora e responde sem esperar os órgãos. */
+export async function iniciarConsultas(empresaId: string, forcar: boolean): Promise<{ iniciou: boolean }> {
   const s = await exigir(...EQUIPE);
-  const passos = await atualizarTudo(empresaId, s.id, forcar);
+  const iniciou = await prepararConsultas(empresaId, forcar);
+  if (iniciou) rodarEmSegundoPlano(empresaId, s.id, forcar);
   revalidatePath(`/empresas/${empresaId}`);
-  revalidatePath("/");
-  return { passos };
+  return { iniciou };
 }
 
 /**

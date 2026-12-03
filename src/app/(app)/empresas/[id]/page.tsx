@@ -11,7 +11,11 @@ import { PainelSaude } from "@/components/PainelSaude";
 import { saudeEmpresa } from "@/lib/saude";
 import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/consultas";
 import { BotaoConsultas } from "@/components/BotaoConsultas";
-import { AvisoConsultando } from "@/components/AvisoConsultando";
+import { AcompanharConsultas } from "@/components/AcompanharConsultas";
+import { Carregando } from "@/components/Carregando";
+import { autoAtualizar } from "@/lib/consultas/segundo-plano";
+import { emAndamento } from "@/lib/consultas/andamento";
+import { headers } from "next/headers";
 import { Pendencias } from "@/components/Pendencias";
 import { QuadroReceita } from "@/components/QuadroReceita";
 import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/lib/qsa";
@@ -22,7 +26,10 @@ export const maxDuration = 120;
 export default async function Empresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ consultando?: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
-  const consultando = (await searchParams).consultando === "1";
+  // Abriu a empresa: consulta sozinho o que estiver faltando ou vencido (no máximo uma rodada a cada 6 h).
+  // Pré-carregamento de link não dispara consulta paga.
+  const prefetch = (await headers()).get("next-router-prefetch");
+  if (!prefetch && (await db.empresa.count({ where: { id } }))) await autoAtualizar(id, sessao.id);
   const e = await db.empresa.findUnique({
     where: { id },
     include: { socios: { include: { socio: true } }, consultas: { orderBy: { criadoEm: "desc" }, take: 10 }, certidoes: true },
@@ -32,6 +39,18 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const todosSocios = await db.socio.findMany({ orderBy: { nome: "asc" }, select: { id: true, nome: true, cpf: true } });
   const qsa = ((e.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []) as SocioQSA[];
   const cnaes = (e.cnaesSecundarios as { codigo: string; descricao: string }[] | null) ?? [];
+  const carregando = await emAndamento(e.id);
+  // Última tentativa de cada item: se falhou depois do último sucesso, mostra o motivo no quadro
+  const tentativas = await db.consulta.findMany({
+    where: { empresaId: e.id, tipo: { in: ["CNPJ_CREDITO", "CERTIDAO_FEDERAL", "CERTIDAO_FGTS", "CERTIDAO_TRABALHISTA", "CERTIDAO_ESTADUAL", "CERTIDAO_MUNICIPAL"] } },
+    orderBy: { criadoEm: "desc" }, take: 60, select: { tipo: true, sucesso: true, erro: true, criadoEm: true },
+  });
+  const falhas: Record<string, { erro: string; em: Date }> = {};
+  for (const t of tentativas) {
+    const chave = t.tipo === "CNPJ_CREDITO" ? "CREDITO" : t.tipo.replace("CERTIDAO_", "");
+    if (chave in falhas || tentativas.find((x) => x.tipo === t.tipo) !== t) continue;
+    if (!t.sucesso) falhas[chave] = { erro: t.erro ?? "sem resposta do órgão", em: t.criadoEm };
+  }
   const ultCredito = await db.consulta.findFirst({ where: { empresaId: e.id, tipo: "CNPJ_CREDITO", sucesso: true }, orderBy: { criadoEm: "desc" } });
 
   return (
@@ -68,19 +87,22 @@ export default async function Empresa({ params, searchParams }: { params: Promis
         </div>
       </div>
 
-      {consultando && <AvisoConsultando />}
-      <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} />
+      <AcompanharConsultas empresaId={e.id} itens={carregando} />
+      <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} emAndamento={carregando.length > 0} />
 
       <PainelSaude saude={saude} />
 
       <div className="card space-y-2">
         <h2 className="font-semibold">Crédito do CNPJ</h2>
+        {carregando.includes("CREDITO") ? <Carregando texto="consultando o bureau" /> : (<>
+        {falhas.CREDITO && (!e.creditoAtualizadoEm || falhas.CREDITO.em > e.creditoAtualizadoEm) && <p className="text-xs text-amber-800">Tentativa em {dataBR(falhas.CREDITO.em)} não deu certo: {falhas.CREDITO.erro}</p>}
         <p className="text-sm">Situação: <SituacaoCredito s={e.situacaoCredito} />{e.scoreCredito != null && <> · Score <strong>{e.scoreCredito}</strong>/1000</>}</p>
         {e.creditoAtualizadoEm && <p className="text-xs text-slate-500">Última consulta: {dataBR(e.creditoAtualizadoEm)}</p>}
         <Pendencias r={ultCredito?.resposta as ResultadoCredito | undefined} />
+        </>)}
       </div>
 
-      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} certidoes={e.certidoes} />
+      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} certidoes={e.certidoes} carregando={carregando} falhas={falhas} />
 
       <div className="card space-y-4">
         <h2 className="font-semibold">Sócios</h2>

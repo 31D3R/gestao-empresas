@@ -36,6 +36,9 @@ export const mockCNPJ: ProvedorCNPJ = {
 };
 
 async function creditoFalso(doc: string): Promise<ResultadoConsulta<ResultadoCredito>> {
+  // Só para teste local da tela de "carregando": simula a demora do bureau
+  const atraso = Number(process.env.MOCK_ATRASO_MS ?? 0);
+  if (atraso > 0) await new Promise((r) => setTimeout(r, atraso));
   const restricao = doc.endsWith("0");
   return {
     ok: true,
