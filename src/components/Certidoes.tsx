@@ -1,6 +1,6 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
@@ -28,7 +28,10 @@ export function Certidoes({ empresaId, cnpj, uf, certidoes, carregando = [], fal
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
               {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
-              {!carregando.includes(t.tipo) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
+              {exigeGovBr(t.tipo, uf ?? null) && statusCertidao(c) !== "OK" && (
+                <p className="mt-1 text-xs text-slate-600">Em MG o site da Fazenda pede login gov.br, então esta não sai automática. Clique em &quot;emitir no site oficial&quot; (o CNPJ já vai copiado), baixe o PDF e use &quot;enviar PDF&quot;: o sistema lê situação e validade sozinho.</p>
+              )}
+              {!carregando.includes(t.tipo) && !exigeGovBr(t.tipo, uf ?? null) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
                 <p className="mt-1 text-xs text-amber-800">Tentativa automática em {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}

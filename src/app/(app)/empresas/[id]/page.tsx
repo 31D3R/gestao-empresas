@@ -97,7 +97,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
-      <AcompanharConsultas empresaId={e.id} itens={carregando} />
+      <AcompanharConsultas url={`/api/empresas/${e.id}/andamento`} itens={carregando} />
       <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} emAndamento={carregando.length > 0} />
 
       <PainelSaude saude={saude} carregando={saudeCarregando} />
@@ -125,7 +125,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                 <td>{formatarCPF(socio.cpf)}</td>
                 <td>{qualificacao ?? "—"}</td>
                 <td>{participacao ? `${participacao}%` : "—"}</td>
-                <td>{cpfCarregando(socio.id) ? <Carregando /> : socio.situacaoCredito !== "LIMPO" && socio.situacaoCredito !== "RESTRICAO" && !socio.consentimentoConsulta ? <Link href={`/socios/${socio.id}`} className="tag bg-amber-100 text-amber-800">Falta autorização</Link> : <SituacaoCredito s={socio.situacaoCredito} />}</td>
+                <td>{cpfCarregando(socio.id) ? <Carregando /> : <SituacaoCredito s={socio.situacaoCredito} />}</td>
                 <td><form action={desvincularSocio.bind(null, e.id, socio.id)}><button className="text-xs text-red-600">remover</button></form></td>
               </tr>
             ))}

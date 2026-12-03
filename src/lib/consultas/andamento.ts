@@ -40,3 +40,15 @@ export async function emAndamento(empresaId: string): Promise<ItemAndamento[]> {
   const l = await db.consultaAndamento.findMany({ where: { empresaId, iniciadoEm: { gt: recente() } }, select: { item: true } });
   return l.map((x) => x.item as ItemAndamento);
 }
+
+/** Todos os itens esperando resposta, de todas as empresas (listas de empresas e de sócios). */
+export async function todosEmAndamento(): Promise<{ empresaId: string; item: ItemAndamento }[]> {
+  const l = await db.consultaAndamento.findMany({ where: { iniciadoEm: { gt: recente() } }, select: { empresaId: true, item: true } });
+  return l.map((x) => ({ empresaId: x.empresaId, item: x.item as ItemAndamento }));
+}
+
+/** O CPF deste sócio está sendo consultado agora (por qualquer empresa)? Devolve a lista para a tela comparar. */
+export async function cpfEmAndamento(socioId: string): Promise<string[]> {
+  const n = await db.consultaAndamento.count({ where: { item: itemCPF(socioId), iniciadoEm: { gt: recente() } } });
+  return n ? [itemCPF(socioId)] : [];
+}

@@ -10,6 +10,9 @@ import { BotaoConvite } from "@/components/BotaoConvite";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { desvincularEmpresa, excluirSocio, vincularEmpresa } from "@/app/actions/socios";
 import type { ResultadoCredito } from "@/lib/consultas";
+import { cpfEmAndamento } from "@/lib/consultas/andamento";
+import { AcompanharConsultas } from "@/components/AcompanharConsultas";
+import { Carregando } from "@/components/Carregando";
 
 export default async function Socio({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await exigir(...EQUIPE);
@@ -23,6 +26,7 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
   });
   if (!s) notFound();
   const todasEmpresas = await db.empresa.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true } });
+  const carregando = await cpfEmAndamento(s.id);
   const ultima = s.consultas.find((c) => c.sucesso)?.resposta as ResultadoCredito | undefined;
   const dados = JSON.parse(JSON.stringify({
     ...s,
@@ -46,6 +50,8 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card space-y-3 lg:col-span-1">
           <h2 className="font-semibold">Nome limpo</h2>
+          <AcompanharConsultas url={`/api/socios/${s.id}/andamento`} itens={carregando} />
+          {carregando.length > 0 ? <p className="text-sm">Situação: <Carregando texto="consultando o bureau" /></p> : (<>
           <p className="text-sm">
             Situação:{" "}
             {s.situacaoCredito === "LIMPO" ? <span className="tag bg-teal-100 text-teal-800">Limpo</span> : s.situacaoCredito === "RESTRICAO" ? <span className="tag bg-red-100 text-red-800">Com restrição</span> : <span className="tag bg-slate-100 text-slate-600">Não consultado</span>}
@@ -53,17 +59,21 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
           {s.scoreCredito != null && <p className="text-sm">Score: <strong>{s.scoreCredito}</strong>/1000</p>}
           {s.creditoAtualizadoEm && <p className="text-xs text-slate-500">Última consulta: {dataBR(s.creditoAtualizadoEm)}</p>}
           <Pendencias r={ultima} />
+          </>)}
           {s.situacaoCredito === "RESTRICAO" && (
             <p className="rounded bg-amber-50 p-2 text-xs">Dica: negocie e quite as pendências antes de pedir crédito para a empresa. O banco olha o CPF dos sócios na análise.</p>
           )}
-          <BotaoCredito socioId={s.id} habilitado={s.consentimentoConsulta} />
+          <BotaoCredito socioId={s.id} emAndamento={carregando.length > 0} />
           {s.consentimentoEm && s.consentimentoConsulta ? (
             <p className="text-xs text-slate-500">
               Consentimento registrado em {s.consentimentoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
               {s.consentimentoOrigem === "LINK" ? ` pelo próprio sócio, pelo link${s.consentimentoIp ? ` (IP ${s.consentimentoIp})` : ""}.` : " pela equipe (termo assinado arquivado)."}
             </p>
           ) : (
-            <BotaoConvite socioId={s.id} telefone={s.telefone} nome={s.nome} />
+            <>
+              <p className="text-xs text-slate-500">Sem autorização do sócio: a consulta usa a base legal de proteção do crédito (LGPD, art. 7º, X), registrada em cada consulta. Se quiser a autorização dele também:</p>
+              <BotaoConvite socioId={s.id} telefone={s.telefone} nome={s.nome} />
+            </>
           )}
         </div>
         <div className="card lg:col-span-2">

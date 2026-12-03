@@ -50,3 +50,6 @@ export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date }
   for (const c of [...lista].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!m.has(c.tipo)) m.set(c.tipo, c);
   return m;
 }
+
+/** Certidão estadual de MG: o site da Fazenda exige login gov.br ou certificado. Não tenta automático (falharia e poderia cobrar). */
+export const exigeGovBr = (tipo: string, uf: string | null) => tipo === "ESTADUAL" && uf === "MG";
