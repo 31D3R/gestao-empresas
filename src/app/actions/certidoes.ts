@@ -59,7 +59,9 @@ export async function enviarPdfCertidao(empresaId: string, tipo: TipoCertidao, _
   const lido = interpretarTextoCertidao(texto, empresa.cnpj);
   if (!lido.cnpjConfere) return { msg: "O CNPJ desta empresa não aparece no PDF. Confira se é a certidão certa." };
   const nomeTipo = TIPOS_CERTIDAO.find((t) => t.tipo === tipo)?.nome ?? tipo;
-  if (lido.tipo && lido.tipo !== tipo) {
+  // Sem reconhecer o órgão emissor, não grava: a situação poderia ir para o tipo errado
+  if (!lido.tipo) return { msg: `Não reconheci de qual órgão é este PDF. Registre à mão em "Registrar certidão emitida".` };
+  if (lido.tipo !== tipo) {
     const outro = TIPOS_CERTIDAO.find((t) => t.tipo === lido.tipo)?.nome ?? lido.tipo;
     return { msg: `Este PDF parece ser da certidão ${outro}, não ${nomeTipo}.` };
   }

@@ -45,7 +45,9 @@ function tipoPorTexto(t: string): TipoCertidao | undefined {
   if (/TRIBUTOS FEDERAIS|DIVIDA ATIVA DA UNIAO|RECEITA FEDERAL|PGFN/.test(t)) return "FEDERAL";
   // Estadual antes de Municipal: o endereço na certidão estadual traz "Município"
   if (/SECRETARIA DE ESTADO D[AE] FAZENDA|FAZENDA (PUBLICA )?ESTADUAL|SEFAZ|CDT\b/.test(t)) return "ESTADUAL";
-  if (/PREFEITURA|FAZENDA MUNICIPAL|TRIBUTOS MUNICIPAIS|DEBITOS MUNICIPAIS/.test(t)) return "MUNICIPAL";
+  if (/PREFEITURA|FAZENDA MUNICIPAL|TRIBUTOS MUNICIPAIS|DEBITOS MUNICIPAIS|MUNICIPIO DE [A-Z]/.test(t)) return "MUNICIPAL";
+  // Termos mais genéricos do estado só depois da prefeitura (certidão municipal também cita o estado)
+  if (/GOVERNO DO ESTADO|FAZENDA DO ESTADO|RECEITA ESTADUAL/.test(t)) return "ESTADUAL";
   return undefined;
 }
 
