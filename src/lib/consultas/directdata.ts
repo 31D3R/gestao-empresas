@@ -8,7 +8,8 @@ import type { Pendencia, ProvedorCredito, ResultadoConsulta, ResultadoCredito } 
  * Token só em variável de ambiente: DIRECTD_TOKEN. A API recebe o token na URL (padrão deles),
  * por isso a URL nunca é gravada em log nem no banco.
  */
-const BASE = "https://apiv3.directd.com.br/api";
+// Endereço da documentação pública. O painel novo mostra api.app.directd.com.br: dá para trocar sem mexer no código.
+const BASE = (process.env.DIRECTD_BASE_URL || "https://apiv3.directd.com.br/api").replace(/\/$/, "");
 const PRECO_SCORE = Number(process.env.DIRECTD_PRECO_SCORE ?? 1.98);
 const PRECO_NEGATIVO = Number(process.env.DIRECTD_PRECO_NEGATIVO ?? 2.38);
 
