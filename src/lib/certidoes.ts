@@ -8,6 +8,17 @@ export const TIPOS_CERTIDAO: { tipo: TipoCertidao; nome: string; link?: string }
   { tipo: "MUNICIPAL", nome: "Municipal (Prefeitura)" },
 ];
 
+/** Sites estaduais que emitem a certidão pela internet. Os demais ficam sem link até alguém precisar. */
+const SITE_ESTADUAL: Record<string, string> = {
+  MG: "https://cdt.fazenda.mg.gov.br/",
+};
+
+/** Link de emissão no site oficial para este tipo, considerando a UF da empresa. */
+export function linkEmissao(tipo: TipoCertidao, uf?: string | null) {
+  if (tipo === "ESTADUAL") return uf ? SITE_ESTADUAL[uf.toUpperCase()] : undefined;
+  return TIPOS_CERTIDAO.find((t) => t.tipo === tipo)?.link;
+}
+
 export const SITUACOES: { valor: SituacaoCertidao; rotulo: string }[] = [
   { valor: "NEGATIVA", rotulo: "Negativa" },
   { valor: "POSITIVA_COM_EFEITO_NEGATIVA", rotulo: "Positiva com efeito de negativa" },

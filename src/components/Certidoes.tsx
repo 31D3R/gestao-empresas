@@ -1,9 +1,12 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao } from "@/lib/certidoes";
+import { formatarCNPJ } from "@/lib/documentos";
+import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
+import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
 import { registrarCertidao } from "@/app/actions/certidoes";
 
-export function Certidoes({ empresaId, certidoes }: { empresaId: string; certidoes: Certidao[] }) {
+export function Certidoes({ empresaId, cnpj, uf, certidoes }: { empresaId: string; cnpj: string; uf?: string | null; certidoes: Certidao[] }) {
   const ultimas = ultimasPorTipo(certidoes);
   const hoje = new Date().toISOString().slice(0, 10);
   return (
@@ -13,6 +16,7 @@ export function Certidoes({ empresaId, certidoes }: { empresaId: string; certido
         {TIPOS_CERTIDAO.map((t) => {
           const c = ultimas.get(t.tipo);
           const st = ESTILO_STATUS[statusCertidao(c)];
+          const link = linkEmissao(t.tipo, uf);
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
@@ -21,7 +25,8 @@ export function Certidoes({ empresaId, certidoes }: { empresaId: string; certido
               {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
-              {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-teal-800 underline">emitir no site oficial</a>}
+              {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} />}
+              <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} />
             </div>
           );
         })}
@@ -37,7 +42,7 @@ export function Certidoes({ empresaId, certidoes }: { empresaId: string; certido
           <div><label className="label">Link do PDF (Drive etc.)</label><input name="arquivoUrl" type="url" className="input" /></div>
           <button className="btn sm:col-span-3 sm:w-fit">Registrar</button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas em &quot;Atualizar consultas&quot; e renovadas sozinhas antes de vencer. Use este registro manual só se precisar.</p>
+        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas em &quot;Atualizar consultas&quot; e renovadas sozinhas antes de vencer. Use este registro manual só se precisar. O mais rápido é &quot;enviar PDF&quot; no quadro da certidão: o sistema lê situação, validade e código do próprio PDF.</p>
       </details>
     </div>
   );
