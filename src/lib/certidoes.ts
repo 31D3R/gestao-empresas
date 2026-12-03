@@ -17,7 +17,12 @@ const SITE_ESTADUAL: Record<string, string> = {
 
 /** Link de emissão no site oficial para este tipo, considerando a UF da empresa. */
 export function linkEmissao(tipo: TipoCertidao, uf?: string | null, municipio?: string | null) {
-  if (tipo === "ESTADUAL") return uf ? SITE_ESTADUAL[uf.toUpperCase()] : undefined;
+  if (tipo === "ESTADUAL") {
+    const sigla = uf?.trim().toUpperCase();
+    if (!sigla) return undefined;
+    // Sem site conferido para o estado: abre a busca já com a UF (a Sefaz de cada estado tem o seu)
+    return SITE_ESTADUAL[sigla] ?? `https://www.google.com/search?q=${encodeURIComponent(`emitir certidão negativa de débitos estaduais sefaz ${sigla}`)}`;
+  }
   // Cada prefeitura tem o seu site: abre a busca já com a cidade da empresa
   if (tipo === "MUNICIPAL")
     return municipio ? `https://www.google.com/search?q=${encodeURIComponent(`certidão negativa de débitos municipais prefeitura ${municipio} ${uf ?? ""}`.trim())}` : undefined;
@@ -57,4 +62,6 @@ export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date }
 }
 
 /** Certidão estadual de MG: o site da Fazenda exige login gov.br ou certificado. Não tenta automático (falharia e poderia cobrar). */
-export const exigeGovBr = (tipo: string, uf: string | null) => tipo === "ESTADUAL" && uf === "MG";
+export const exigeGovBr = (tipo: string, uf: string | null) => tipo === "ESTADUAL" && uf?.trim().toUpperCase() === "MG";
+/** O fornecedor respondeu que o site do órgão exige login gov.br ou certificado: emissão tem que ser manual. */
+export const erroPedeLogin = (erro?: string | null) => /login_cpf|login_senha|pkcs12|gov\.br|certificado/i.test(erro ?? "");

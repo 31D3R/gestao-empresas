@@ -63,6 +63,14 @@ async function creditoFalso(doc: string): Promise<ResultadoConsulta<ResultadoCre
 // Só para testes locais: nunca usar em produção, os resultados são inventados.
 export const mockCredito: ProvedorCredito = {
   nome: "mock",
+  consultarCadastroCPF: async (cpf) => {
+    await esperar();
+    if (cpf.endsWith("00")) return { ok: false, provedor: "mock", custo: 0, erro: "CPF não encontrado (DEMONSTRAÇÃO)" };
+    return {
+      ok: true, provedor: "mock", custo: 0.16,
+      dados: { nome: "PESSOA DE DEMONSTRACAO", dataNascimento: "1985-01-01", nomeMae: "MAE DE DEMONSTRACAO", email: "demo@exemplo.com", telefone: "31999990000", cep: "30140071", logradouro: "AV AFONSO PENA", numero: "1000", bairro: "CENTRO", municipio: "BELO HORIZONTE", uf: "MG", bruto: {} },
+    };
+  },
   consultarCPF: creditoFalso,
   consultarCNPJ: creditoFalso,
 };

@@ -1,4 +1,4 @@
-import type { Pendencia, ProvedorCredito, ResultadoConsulta, ResultadoCredito } from "./tipos";
+import type { DadosPessoaFisica, Pendencia, ProvedorCredito, ResultadoConsulta, ResultadoCredito } from "./tipos";
 
 /**
  * Direct Data (directd.com.br), bureau QUOD. Pré-pago, sem mensalidade.
@@ -12,6 +12,8 @@ import type { Pendencia, ProvedorCredito, ResultadoConsulta, ResultadoCredito } 
 const BASE = (process.env.DIRECTD_BASE_URL || "https://apiv3.directd.com.br/api").replace(/\/$/, "");
 const PRECO_SCORE = Number(process.env.DIRECTD_PRECO_SCORE ?? 1.98);
 const PRECO_NEGATIVO = Number(process.env.DIRECTD_PRECO_NEGATIVO ?? 2.38);
+// Cadastro PF Básica (CadastroPessoaFisica): nome, nascimento, mãe, endereços, telefones, e-mails
+const PRECO_CADASTRO = Number(process.env.DIRECTD_PRECO_CADASTRO ?? 0.16);
 
 type Json = Record<string, unknown>;
 const arr = (v: unknown) => (Array.isArray(v) ? (v as Json[]) : []);
@@ -86,8 +88,41 @@ async function consultar(param: "CPF" | "CNPJ", doc: string): Promise<ResultadoC
   return { ok: true, provedor: "directdata", custo, dados, erro: s.status === "rejected" ? `Score indisponível: ${(s.reason as Error).message}` : undefined };
 }
 
+/** "dd/mm/aaaa" ou ISO -> "aaaa-mm-dd" */
+const dataISO = (v: unknown) => {
+  const t = str(v);
+  if (!t) return undefined;
+  const br = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? iso[0] : undefined;
+};
+
+async function cadastroCPF(cpf: string): Promise<ResultadoConsulta<DadosPessoaFisica>> {
+  try {
+    const j = await chamar("CadastroPessoaFisica", "CPF", cpf);
+    const r = (j.retorno ?? {}) as Json;
+    const end = arr(r.enderecos)[0] ?? {};
+    const tels = arr(r.telefones);
+    const tel = tels.find((t) => t.whatsApp === true || t.whatsApp === "true") ?? tels[0];
+    return {
+      ok: true, provedor: "directdata", custo: PRECO_CADASTRO,
+      dados: {
+        nome: str(r.nome), dataNascimento: dataISO(r.dataNascimento), nomeMae: str(r.nomeMae),
+        email: str(arr(r.emails)[0]?.enderecoEmail), telefone: str(tel?.telefoneComDDD),
+        cep: str(end.cep), logradouro: str(end.logradouro), numero: str(end.numero), complemento: str(end.complemento),
+        bairro: str(end.bairro), municipio: str(end.cidade), uf: str(end.uf),
+        bruto: r,
+      },
+    };
+  } catch (e) {
+    return { ok: false, provedor: "directdata", custo: 0, erro: (e as Error).message };
+  }
+}
+
 export const directData: ProvedorCredito = {
   nome: "directdata",
+  consultarCadastroCPF: cadastroCPF,
   consultarCPF: (cpf) => consultar("CPF", cpf),
   consultarCNPJ: (cnpj) => consultar("CNPJ", cnpj),
 };

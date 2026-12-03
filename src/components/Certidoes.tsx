@@ -1,6 +1,6 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
@@ -24,14 +24,15 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           const c = ultimas.get(t.tipo);
           const st = ESTILO_STATUS[statusCertidao(c)];
           const link = linkEmissao(t.tipo, uf, municipio);
-          // MG estadual: só sai com gov.br, então o quadro guia a emissão manual
-          const manual = exigeGovBr(t.tipo, uf ?? null) && statusCertidao(c) !== "OK";
+          // Estadual que só sai com gov.br (MG sempre; outros estados quando o fornecedor pede login): guia a emissão manual
+          const manual = statusCertidao(c) !== "OK" && (exigeGovBr(t.tipo, uf ?? null) || (t.tipo === "ESTADUAL" && erroPedeLogin(falhas[t.tipo]?.erro)));
+          const mg = uf?.trim().toUpperCase() === "MG";
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
               {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
-              {!carregando.includes(t.tipo) && !exigeGovBr(t.tipo, uf ?? null) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
-                <p className="mt-1 text-xs text-amber-800">Tentativa automática em {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
+              {!carregando.includes(t.tipo) && !manual && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
+                <p className="mt-1 text-xs text-amber-800">Consulta de {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
               {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
@@ -41,7 +42,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
                 <>
                   {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} destaque />}
                   <ol className="mt-2 list-decimal space-y-0.5 pl-4 text-xs text-slate-700">
-                    <li>Clique no botão laranja: abre o site da Fazenda de MG (cdt.fazenda.mg.gov.br).</li>
+                    <li>{mg ? "Clique no botão laranja: abre o site da Fazenda de MG (cdt.fazenda.mg.gov.br)." : `Clique no botão laranja: abre a busca do site da Sefaz${uf ? ` de ${uf.toUpperCase()}` : ""}. Entre no site oficial do governo (termina em .gov.br).`}</li>
                     <li>Entre com o gov.br (nível prata ou ouro) da pessoa que tem o CNPJ vinculado.</li>
                     <li>Depois do login, clique em &quot;Copiar CNPJ&quot; aqui, cole no site (Ctrl+V) e emita a certidão.</li>
                     <li>Baixe o PDF.</li>

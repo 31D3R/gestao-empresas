@@ -202,6 +202,20 @@ export async function consultarCreditoSocio(socioId: string, usuarioId: string |
   return { item, ok: true, msg: r.dados.situacao === "LIMPO" ? "nome limpo" : `${r.dados.pendencias.length} pendência(s)`, custo: r.custo };
 }
 
+/**
+ * Dados cadastrais do CPF (nome, nascimento, mãe, endereço, contato) para cadastrar o sócio só com o CPF.
+ * Registrada em Consulta como as demais (custo e base legal). O sócio ainda não existe: liga-se depois.
+ */
+export async function consultarCadastroCPF(cpf: string, usuarioId: string | null) {
+  const p = provedorCredito();
+  if (!p?.consultarCadastroCPF) return { ok: false as const, erro: "Consulta de cadastro do CPF não ligada (falta a chave do fornecedor).", consultaId: null };
+  const r = await p.consultarCadastroCPF(cpf);
+  const c = await db.consulta.create({
+    data: { tipo: "CPF_CADASTRO", provedor: r.provedor, documento: cpf, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), usuarioId, baseLegal: baseLegalCPF(false) },
+  });
+  return r.ok && r.dados ? { ok: true as const, dados: r.dados, consultaId: c.id } : { ok: false as const, erro: r.erro ?? "falhou", consultaId: c.id };
+}
+
 /** Tudo o que alimenta o painel de saúde, de uma vez. */
 export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
   try {
