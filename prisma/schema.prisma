@@ -66,6 +66,7 @@ model Empresa {
   socios       EmpresaSocio[]
   consultas    Consulta[]
   certidoes    Certidao[]
+  andamento    ConsultaAndamento[]
   contas       ContaFinanceira[]
   cartoes      Cartao[]
   emprestimos  Emprestimo[]
@@ -360,4 +361,16 @@ model Postagem {
   empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@index([status, agendadaPara])
+}
+
+// Consulta esperando resposta do fornecedor: a tela mostra "carregando" no item e atualiza sozinha.
+// A linha é apagada quando o item termina. Linhas com mais de 6 minutos são ignoradas (função caiu).
+model ConsultaAndamento {
+  id         String   @id @default(cuid())
+  empresaId  String
+  item       String   // RECEITA, CREDITO ou o tipo da certidão (FEDERAL, FGTS...)
+  iniciadoEm DateTime @default(now())
+  empresa    Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@unique([empresaId, item])
 }

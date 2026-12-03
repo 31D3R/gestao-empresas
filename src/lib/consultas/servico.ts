@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { vincularSociosDaReceita } from "@/lib/qsa";
 import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
-import type { DadosCNPJ } from "./tipos";
+import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
+import { concluir, emAndamento, limpar, marcar, type ItemAndamento } from "./andamento";
 
 /**
  * Orquestra as consultas automáticas. Toda chamada a provedor gera um registro em Consulta
@@ -65,6 +66,14 @@ export function camposDaReceita(d: DadosCNPJ) {
 
 /** Situação cadastral na Receita (fontes gratuitas). Não sobrescreve dados editados à mão como regime. */
 export async function atualizarReceita(empresaId: string, usuarioId: string | null): Promise<Passo> {
+  try {
+    return await receita(empresaId, usuarioId);
+  } finally {
+    await concluir(empresaId, "RECEITA");
+  }
+}
+
+async function receita(empresaId: string, usuarioId: string | null): Promise<Passo> {
   const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
   const r = await provedorCNPJ().consultarCNPJ(e.cnpj);
   await db.consulta.create({
@@ -80,7 +89,11 @@ export async function atualizarReceita(empresaId: string, usuarioId: string | nu
 /** Emite as certidões que estão faltando, vencidas, com pendência ou vencendo. */
 export async function emitirCertidoes(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
   const p = provedorCertidoes();
-  if (!p) return [{ item: "Certidões", ok: false, msg: "Emissão automática ainda não ligada (falta a chave do fornecedor).", custo: 0 }];
+  const todos = TIPOS_CERTIDAO.map((t) => t.tipo as ItemAndamento);
+  if (!p) {
+    for (const t of todos) await concluir(empresaId, t);
+    return [{ item: "Certidões", ok: false, msg: "Emissão automática ainda não ligada (falta a chave do fornecedor).", custo: 0 }];
+  }
   const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
   const ult = ultimasPorTipo(e.certidoes);
   const passos: Passo[] = [];
@@ -111,8 +124,10 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
   const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
   const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
-  const resultados = await Promise.all(tipos.map(async (t) => ({ t, r: await p.emitir(t.tipo, alvo) })));
-  for (const { t, r } of resultados) {
+  // As que não vão ser emitidas agora saem do "carregando" na hora
+  for (const t of todos) if (!tipos.some((x) => x.tipo === t)) await concluir(empresaId, t);
+  const gravarCertidao = async (tipo: TipoCertidao, r: Awaited<ReturnType<ProvedorCertidoes["emitir"]>>) => {
+    const t = { tipo };
     await db.consulta.create({
       data: { tipo: `CERTIDAO_${t.tipo}`, provedor: r.provedor, documento: e.cnpj, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados?.bruto), empresaId, usuarioId },
     });
@@ -125,13 +140,30 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
       });
     }
     passos.push({ item: nomes.get(t.tipo)!, ok: r.ok && r.dados!.situacao !== "ERRO", msg: r.ok ? TEXTO_SITUACAO[r.dados!.situacao] : r.erro ?? "falhou", custo: r.custo });
-  }
+  };
+  // Cada certidão é gravada assim que o órgão responde, para a tela atualizar uma a uma
+  await Promise.all(tipos.map(async (t) => {
+    try {
+      const r = await p.emitir(t.tipo, alvo);
+      await gravarCertidao(t.tipo, r);
+    } finally {
+      await concluir(empresaId, t.tipo);
+    }
+  }));
   if (!passos.length) passos.push({ item: "Certidões", ok: true, msg: "Todas em dia, nada a emitir.", custo: 0 });
   return passos;
 }
 
 /** Crédito do CNPJ (negativações, protestos, score da empresa). */
 export async function consultarCreditoEmpresa(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
+  try {
+    return await creditoEmpresa(empresaId, usuarioId, forcar);
+  } finally {
+    await concluir(empresaId, "CREDITO");
+  }
+}
+
+async function creditoEmpresa(empresaId: string, usuarioId: string | null, forcar: boolean): Promise<Passo> {
   const p = provedorCredito();
   if (!p) return { item: "Crédito do CNPJ", ok: false, msg: "Consulta de crédito ainda não ligada (falta a chave do fornecedor).", custo: 0 };
   const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
@@ -166,13 +198,52 @@ export async function consultarCreditoSocio(socioId: string, usuarioId: string |
 
 /** Tudo o que alimenta o painel de saúde, de uma vez. */
 export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
-  // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
-  const receita = await atualizarReceita(empresaId, usuarioId);
-  const socios = await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } });
-  const [certidoes, credito, ...cpfs] = await Promise.all([
-    emitirCertidoes(empresaId, usuarioId, forcar),
-    consultarCreditoEmpresa(empresaId, usuarioId, forcar),
-    ...socios.map((s) => consultarCreditoSocio(s.socioId, usuarioId, forcar)),
-  ]);
-  return [receita, ...certidoes, credito, ...cpfs];
+  try {
+    // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
+    const receita = await atualizarReceita(empresaId, usuarioId);
+    const socios = await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } });
+    const [certidoes, credito, ...cpfs] = await Promise.all([
+      emitirCertidoes(empresaId, usuarioId, forcar),
+      consultarCreditoEmpresa(empresaId, usuarioId, forcar),
+      ...socios.map((s) => consultarCreditoSocio(s.socioId, usuarioId, forcar)),
+    ]);
+    return [receita, ...certidoes, credito, ...cpfs];
+  } finally {
+    // Nada fica "carregando" para sempre, mesmo se algo der erro no meio
+    await limpar(empresaId);
+  }
+}
+
+/**
+ * Marca na hora o que vai ser consultado (a tela já abre com "carregando" nesses itens).
+ * Devolve false se já tem uma rodada em andamento para esta empresa.
+ */
+export async function prepararConsultas(empresaId: string, forcar = false): Promise<boolean> {
+  if ((await emAndamento(empresaId)).length) return false;
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
+  const itens: ItemAndamento[] = ["RECEITA"];
+  if (provedorCredito() && (forcar || !e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) itens.push("CREDITO");
+  if (provedorCertidoes()) {
+    const ult = ultimasPorTipo(e.certidoes);
+    for (const t of TIPOS_CERTIDAO) if (forcar || statusCertidao(ult.get(t.tipo)) !== "OK") itens.push(t.tipo as ItemAndamento);
+  }
+  await marcar(empresaId, itens);
+  return true;
+}
+
+// Rodada automática ao abrir a empresa: no máximo uma a cada 6 horas (o resto o cron diário faz)
+const HORAS_ENTRE_RODADAS_AUTOMATICAS = 6;
+
+/** A empresa está com consulta faltando ou vencida e não teve rodada recente? */
+export async function precisaAtualizar(empresaId: string): Promise<boolean> {
+  const ultima = await db.consulta.findFirst({ where: { empresaId, tipo: "CNPJ_RECEITA" }, orderBy: { criadoEm: "desc" }, select: { criadoEm: true } });
+  if (ultima && ultima.criadoEm > new Date(Date.now() - HORAS_ENTRE_RODADAS_AUTOMATICAS * 3600e3)) return false;
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
+  if (!e.receitaAtualizadaEm || e.receitaAtualizadaEm < diasAtras(30)) return true;
+  if (provedorCredito() && (!e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) return true;
+  if (provedorCertidoes()) {
+    const ult = ultimasPorTipo(e.certidoes);
+    if (TIPOS_CERTIDAO.some((t) => statusCertidao(ult.get(t.tipo)) !== "OK")) return true;
+  }
+  return false;
 }

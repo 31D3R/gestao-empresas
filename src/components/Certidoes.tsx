@@ -4,9 +4,16 @@ import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTip
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
+import { Carregando } from "./Carregando";
 import { registrarCertidao } from "@/app/actions/certidoes";
 
-export function Certidoes({ empresaId, cnpj, uf, certidoes }: { empresaId: string; cnpj: string; uf?: string | null; certidoes: Certidao[] }) {
+export function Certidoes({ empresaId, cnpj, uf, certidoes, carregando = [], falhas = {} }: {
+  empresaId: string; cnpj: string; uf?: string | null; certidoes: Certidao[];
+  /** Tipos esperando resposta do órgão agora. */
+  carregando?: string[];
+  /** Última tentativa automática que falhou, por tipo (só quando é mais nova que a última certidão). */
+  falhas?: Record<string, { erro: string; em: Date }>;
+}) {
   const ultimas = ultimasPorTipo(certidoes);
   const hoje = new Date().toISOString().slice(0, 10);
   return (
@@ -20,7 +27,10 @@ export function Certidoes({ empresaId, cnpj, uf, certidoes }: { empresaId: strin
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
-              <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>
+              {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
+              {!carregando.includes(t.tipo) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
+                <p className="mt-1 text-xs text-amber-800">Tentativa automática em {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
+              )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
               {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
