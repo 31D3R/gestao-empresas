@@ -23,7 +23,7 @@ import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/li
 // Certidões podem levar dezenas de segundos em cada órgão
 export const maxDuration = 120;
 
-export default async function Empresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ consultando?: string }> }) {
+export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
   // Abriu a empresa: consulta sozinho o que estiver faltando ou vencido (no máximo uma rodada a cada 6 h).
@@ -40,6 +40,16 @@ export default async function Empresa({ params, searchParams }: { params: Promis
   const qsa = ((e.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []) as SocioQSA[];
   const cnaes = (e.cnaesSecundarios as { codigo: string; descricao: string }[] | null) ?? [];
   const carregando = await emAndamento(e.id);
+  const naReceita = carregando.includes("RECEITA");
+  // Enquanto a Receita não volta, cada campo dela mostra "carregando" no lugar do valor
+  const r = (v: React.ReactNode) => (naReceita ? <Carregando /> : v);
+  const cpfCarregando = (socioId: string) => carregando.includes(`CPF:${socioId}`);
+  const saudeCarregando = [
+    naReceita && "CNPJ ativo na Receita",
+    carregando.some((i) => ["FEDERAL", "FGTS", "TRABALHISTA", "ESTADUAL", "MUNICIPAL"].includes(i)) && "Certidões negativas em dia",
+    carregando.includes("CREDITO") && "CNPJ sem negativação ou protesto",
+    carregando.some((i) => i.startsWith("CPF:")) && "Sócios com nome limpo",
+  ].filter((x): x is string => !!x);
   // Última tentativa de cada item: se falhou depois do último sucesso, mostra o motivo no quadro
   const tentativas = await db.consulta.findMany({
     where: { empresaId: e.id, tipo: { in: ["CNPJ_CREDITO", "CERTIDAO_FEDERAL", "CERTIDAO_FGTS", "CERTIDAO_TRABALHISTA", "CERTIDAO_ESTADUAL", "CERTIDAO_MUNICIPAL"] } },
@@ -67,19 +77,19 @@ export default async function Empresa({ params, searchParams }: { params: Promis
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card space-y-2 text-sm lg:col-span-1">
           <h2 className="font-semibold">Receita Federal</h2>
-          <p>Situação: <span className={`tag ${e.situacaoCadastral === "ATIVA" ? "bg-teal-100 text-teal-800" : "bg-red-100 text-red-800"}`}>{e.situacaoCadastral ?? "—"}</span></p>
-          <p>Abertura: {dataBR(e.dataAbertura)}</p>
-          <p>Natureza: {e.naturezaJuridica ?? "—"}</p>
-          <p>Porte: {e.porte ?? "—"}</p>
-          <p>Capital social: {e.capitalSocial ? brl(e.capitalSocial) : "—"}</p>
-          <p>CNAE principal: {e.cnaePrincipal ?? "—"}</p>
-          {cnaes.length > 0 && (
+          <p>Situação: {r(<span className={`tag ${e.situacaoCadastral === "ATIVA" ? "bg-teal-100 text-teal-800" : "bg-red-100 text-red-800"}`}>{e.situacaoCadastral ?? "—"}</span>)}</p>
+          <p>Abertura: {r(dataBR(e.dataAbertura))}</p>
+          <p>Natureza: {r(e.naturezaJuridica ?? "—")}</p>
+          <p>Porte: {r(e.porte ?? "—")}</p>
+          <p>Capital social: {r(e.capitalSocial ? brl(e.capitalSocial) : "—")}</p>
+          <p>CNAE principal: {r(e.cnaePrincipal ?? "—")}</p>
+          {naReceita ? <p>CNAEs secundários: <Carregando /></p> : cnaes.length > 0 && (
             <details><summary className="cursor-pointer">CNAEs secundários ({cnaes.length})</summary>
               <ul className="mt-1 list-disc pl-5 text-xs">{cnaes.map((c) => <li key={c.codigo}>{c.codigo} - {c.descricao}</li>)}</ul>
             </details>
           )}
-          <p>Endereço: {[e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf].filter(Boolean).join(", ") || "—"}</p>
-          <p className="text-xs text-slate-500">Atualizado em {dataBR(e.receitaAtualizadaEm)}</p>
+          <p>Endereço: {r([e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf].filter(Boolean).join(", ") || "—")}</p>
+          <p className="text-xs text-slate-500">Atualizado em {r(dataBR(e.receitaAtualizadaEm))}</p>
         </div>
         <div className="card lg:col-span-2">
           <h2 className="mb-3 font-semibold">Dados complementares</h2>
@@ -90,7 +100,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
       <AcompanharConsultas empresaId={e.id} itens={carregando} />
       <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} emAndamento={carregando.length > 0} />
 
-      <PainelSaude saude={saude} />
+      <PainelSaude saude={saude} carregando={saudeCarregando} />
 
       <div className="card space-y-2">
         <h2 className="font-semibold">Crédito do CNPJ</h2>
@@ -115,7 +125,7 @@ export default async function Empresa({ params, searchParams }: { params: Promis
                 <td>{formatarCPF(socio.cpf)}</td>
                 <td>{qualificacao ?? "—"}</td>
                 <td>{participacao ? `${participacao}%` : "—"}</td>
-                <td><SituacaoCredito s={socio.situacaoCredito} /></td>
+                <td>{cpfCarregando(socio.id) ? <Carregando /> : socio.situacaoCredito !== "LIMPO" && socio.situacaoCredito !== "RESTRICAO" && !socio.consentimentoConsulta ? <Link href={`/socios/${socio.id}`} className="tag bg-amber-100 text-amber-800">Falta autorização</Link> : <SituacaoCredito s={socio.situacaoCredito} />}</td>
                 <td><form action={desvincularSocio.bind(null, e.id, socio.id)}><button className="text-xs text-red-600">remover</button></form></td>
               </tr>
             ))}
