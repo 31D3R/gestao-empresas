@@ -187,7 +187,19 @@ model Certidao {
   provedor   String?          // null = registrada à mão
   mensagem   String?          // texto devolvido pelo órgão (motivo da pendência)
   empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  arquivo    ArquivoCertidao?
   criadoEm   DateTime         @default(now())
+}
+
+// PDF enviado pela equipe. Fica separado para não pesar nas listas de certidões.
+model ArquivoCertidao {
+  id         String   @id @default(cuid())
+  certidaoId String   @unique
+  nome       String
+  conteudo   Bytes
+  enviadoPor String?  // nome de quem enviou
+  certidao   Certidao @relation(fields: [certidaoId], references: [id], onDelete: Cascade)
+  criadoEm   DateTime @default(now())
 }
 
 // ---------- Financeiro (Fase 2) ----------

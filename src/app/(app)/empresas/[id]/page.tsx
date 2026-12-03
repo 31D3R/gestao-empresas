@@ -77,7 +77,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         <Pendencias r={ultCredito?.resposta as ResultadoCredito | undefined} />
       </div>
 
-      <Certidoes empresaId={e.id} certidoes={e.certidoes} />
+      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} certidoes={e.certidoes} />
 
       <div className="card space-y-4">
         <h2 className="font-semibold">Sócios</h2>
