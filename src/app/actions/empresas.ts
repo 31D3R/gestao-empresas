@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
@@ -47,8 +48,20 @@ export async function consultarCNPJ(_: unknown, form: FormData) {
     },
   });
   if (!r.ok) return { erro: r.erro ?? "Não foi possível consultar." };
+  // Depois de responder, já roda certidões, crédito do CNPJ e CPF dos sócios autorizados.
+  // O cache de cada consulta evita cobrar de novo o que ainda está válido.
+  const id = empresaId!;
+  after(async () => {
+    try {
+      await atualizarTudo(id, s.id);
+      revalidatePath(`/empresas/${id}`);
+      revalidatePath("/");
+    } catch (e) {
+      console.error("consultas automáticas após cadastro:", (e as Error).message);
+    }
+  });
   revalidatePath("/empresas");
-  redirect(`/empresas/${empresaId}`);
+  redirect(`/empresas/${id}?consultando=1`);
 }
 
 export async function salvarEmpresa(id: string, _: unknown, form: FormData) {

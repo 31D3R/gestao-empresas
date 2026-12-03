@@ -11,6 +11,7 @@ import { PainelSaude } from "@/components/PainelSaude";
 import { saudeEmpresa } from "@/lib/saude";
 import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/consultas";
 import { BotaoConsultas } from "@/components/BotaoConsultas";
+import { AvisoConsultando } from "@/components/AvisoConsultando";
 import { Pendencias } from "@/components/Pendencias";
 import { QuadroReceita } from "@/components/QuadroReceita";
 import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/lib/qsa";
@@ -18,9 +19,10 @@ import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/li
 // Certidões podem levar dezenas de segundos em cada órgão
 export const maxDuration = 120;
 
-export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
+export default async function Empresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ consultando?: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
+  const consultando = (await searchParams).consultando === "1";
   const e = await db.empresa.findUnique({
     where: { id },
     include: { socios: { include: { socio: true } }, consultas: { orderBy: { criadoEm: "desc" }, take: 10 }, certidoes: true },
@@ -66,6 +68,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
+      {consultando && <AvisoConsultando />}
       <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} />
 
       <PainelSaude saude={saude} />
