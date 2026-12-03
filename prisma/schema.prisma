@@ -152,6 +152,7 @@ model Consulta {
   custo      Decimal      @default(0) @db.Decimal(10, 2)
   resposta   Json?
   erro       String?
+  baseLegal  String?      // LGPD: CONSENTIMENTO ou PROTECAO_CREDITO (art. 7º, X), para consultas de CPF
   empresaId  String?
   socioId    String?
   usuarioId  String?

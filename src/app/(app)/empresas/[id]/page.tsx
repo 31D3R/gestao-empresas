@@ -43,12 +43,10 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   const naReceita = carregando.includes("RECEITA");
   // Enquanto a Receita não volta, cada campo dela mostra "carregando" no lugar do valor
   const r = (v: React.ReactNode) => (naReceita ? <Carregando /> : v);
-  const cpfCarregando = (socioId: string) => carregando.includes(`CPF:${socioId}`);
   const saudeCarregando = [
     naReceita && "CNPJ ativo na Receita",
     carregando.some((i) => ["FEDERAL", "FGTS", "TRABALHISTA", "ESTADUAL", "MUNICIPAL"].includes(i)) && "Certidões negativas em dia",
     carregando.includes("CREDITO") && "CNPJ sem negativação ou protesto",
-    carregando.some((i) => i.startsWith("CPF:")) && "Sócios com nome limpo",
   ].filter((x): x is string => !!x);
   // Última tentativa de cada item: se falhou depois do último sucesso, mostra o motivo no quadro
   const tentativas = await db.consulta.findMany({
@@ -97,7 +95,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
-      <AcompanharConsultas empresaId={e.id} itens={carregando} />
+      <AcompanharConsultas url={`/api/empresas/${e.id}/andamento`} itens={carregando} />
       <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} emAndamento={carregando.length > 0} />
 
       <PainelSaude saude={saude} carregando={saudeCarregando} />
@@ -112,7 +110,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </>)}
       </div>
 
-      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} certidoes={e.certidoes} carregando={carregando} falhas={falhas} />
+      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} municipio={e.municipio} certidoes={e.certidoes} carregando={carregando} falhas={falhas} />
 
       <div className="card space-y-4">
         <h2 className="font-semibold">Sócios</h2>
@@ -125,7 +123,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                 <td>{formatarCPF(socio.cpf)}</td>
                 <td>{qualificacao ?? "—"}</td>
                 <td>{participacao ? `${participacao}%` : "—"}</td>
-                <td>{cpfCarregando(socio.id) ? <Carregando /> : socio.situacaoCredito !== "LIMPO" && socio.situacaoCredito !== "RESTRICAO" && !socio.consentimentoConsulta ? <Link href={`/socios/${socio.id}`} className="tag bg-amber-100 text-amber-800">Falta autorização</Link> : <SituacaoCredito s={socio.situacaoCredito} />}</td>
+                <td><SituacaoCredito s={socio.situacaoCredito} /></td>
                 <td><form action={desvincularSocio.bind(null, e.id, socio.id)}><button className="text-xs text-red-600">remover</button></form></td>
               </tr>
             ))}

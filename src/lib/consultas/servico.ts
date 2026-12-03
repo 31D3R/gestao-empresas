@@ -1,10 +1,10 @@
 import { Prisma, type TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
 import { vincularSociosDaReceita } from "@/lib/qsa";
-import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, exigeGovBr, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
-import { concluir, emAndamento, itemCPF, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
+import { concluir, emAndamento, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
 
 /**
  * Orquestra as consultas automáticas. Toda chamada a provedor gera um registro em Consulta
@@ -21,6 +21,13 @@ const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
 const DIAS_FALHA = 1;
 const DIAS_FALHA_PERMANENTE = 30;
 /** Erro que não se resolve sozinho: falta login/certificado/parâmetro ou o órgão não é atendido. */
+/**
+ * Base legal da consulta de CPF do sócio (LGPD art. 7º). Com autorização do sócio: consentimento (inciso I).
+ * Sem ela: proteção do crédito (inciso X), já que o crédito dos sócios pesa na análise de crédito da empresa.
+ * Fica gravada em cada consulta para auditoria.
+ */
+export const baseLegalCPF = (consentiu: boolean) => (consentiu ? "CONSENTIMENTO" : "PROTECAO_CREDITO");
+
 export const falhaPermanente = (erro?: string | null) =>
   /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic/i.test(erro ?? "");
 const TEXTO_SITUACAO = {
@@ -122,7 +129,7 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
       });
   }
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
-  const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
+  const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !exigeGovBr(t.tipo, e.uf) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
   const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
   // As que não vão ser emitidas agora saem do "carregando" na hora
   for (const t of todos) if (!tipos.some((x) => x.tipo === t)) await concluir(empresaId, t);
@@ -182,14 +189,13 @@ async function creditoEmpresa(empresaId: string, usuarioId: string | null, forca
 export async function consultarCreditoSocio(socioId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
   const s = await db.socio.findUniqueOrThrow({ where: { id: socioId } });
   const item = `CPF de ${s.nome.split(" ")[0]}`;
-  if (!s.consentimentoConsulta) return { item, ok: false, msg: "Sem consentimento LGPD registrado. Consulta não feita.", custo: 0 };
   const p = provedorCredito();
   if (!p) return { item, ok: false, msg: "Consulta de crédito ainda não ligada (falta a chave do fornecedor).", custo: 0 };
   if (!forcar && s.creditoAtualizadoEm && s.creditoAtualizadoEm > diasAtras(DIAS_CREDITO))
     return { item, ok: true, msg: `Consultado em ${s.creditoAtualizadoEm.toLocaleDateString("pt-BR")}, dentro do prazo de ${DIAS_CREDITO} dias.`, custo: 0 };
   const r = await p.consultarCPF(s.cpf);
   await db.consulta.create({
-    data: { tipo: "CPF_CREDITO", provedor: r.provedor, documento: s.cpf, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), socioId, usuarioId },
+    data: { tipo: "CPF_CREDITO", provedor: r.provedor, documento: s.cpf, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), socioId, usuarioId, baseLegal: baseLegalCPF(s.consentimentoConsulta) },
   });
   if (!r.ok || !r.dados) return { item, ok: false, msg: r.erro ?? "falhou", custo: r.custo };
   await db.socio.update({ where: { id: socioId }, data: { situacaoCredito: r.dados.situacao, scoreCredito: r.dados.score ?? null, creditoAtualizadoEm: new Date() } });
@@ -200,30 +206,13 @@ export async function consultarCreditoSocio(socioId: string, usuarioId: string |
 export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
   try {
     // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
-    let rec: Passo;
-    let socios: string[];
-    try {
-      rec = await receita(empresaId, usuarioId);
-      // A Receita pode ter vinculado sócios novos: marca agora os CPFs que vão ser consultados.
-      // Marca antes de soltar a RECEITA para a empresa não ficar livre para outra rodada no meio.
-      socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-      await marcar(empresaId, (await sociosParaConsultar(socios, forcar)).map(itemCPF));
-    } finally {
-      await concluir(empresaId, "RECEITA");
-    }
-    const cpf = async (socioId: string) => {
-      try {
-        return await consultarCreditoSocio(socioId, usuarioId, forcar);
-      } finally {
-        await concluir(empresaId, itemCPF(socioId));
-      }
-    };
-    const [certidoes, credito, ...cpfs] = await Promise.all([
+    // Só a empresa: o CPF de cada sócio é consultado na página do sócio
+    const rec = await atualizarReceita(empresaId, usuarioId);
+    const [certidoes, credito] = await Promise.all([
       emitirCertidoes(empresaId, usuarioId, forcar),
       consultarCreditoEmpresa(empresaId, usuarioId, forcar),
-      ...socios.map(cpf),
     ]);
-    return [rec, ...certidoes, credito, ...cpfs];
+    return [rec, ...certidoes, credito];
   } finally {
     // Nada fica "carregando" para sempre, mesmo se algo der erro no meio
     await limpar(empresaId);
@@ -243,23 +232,12 @@ export async function prepararConsultas(empresaId: string, forcar = false): Prom
   if (provedorCredito() && (forcar || !e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) itens.push("CREDITO");
   if (provedorCertidoes()) {
     const ult = ultimasPorTipo(e.certidoes);
-    for (const t of TIPOS_CERTIDAO) if (forcar || statusCertidao(ult.get(t.tipo)) !== "OK") itens.push(t.tipo as ItemAndamento);
+    for (const t of TIPOS_CERTIDAO) if (!exigeGovBr(t.tipo, e.uf) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK")) itens.push(t.tipo as ItemAndamento);
   }
-  const socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-  itens.push(...(await sociosParaConsultar(socios, forcar)).map(itemCPF));
   await marcar(empresaId, itens);
   return true;
 }
 
-/** Sócios cujo CPF vai mesmo ser consultado: tem autorização LGPD e a consulta venceu (ou forçada). */
-async function sociosParaConsultar(ids: string[], forcar: boolean): Promise<string[]> {
-  if (!ids.length || !provedorCredito()) return [];
-  const l = await db.socio.findMany({
-    where: { id: { in: ids }, consentimentoConsulta: true, ...(forcar ? {} : { OR: [{ creditoAtualizadoEm: null }, { creditoAtualizadoEm: { lt: diasAtras(DIAS_CREDITO) } }] }) },
-    select: { id: true },
-  });
-  return l.map((s) => s.id);
-}
 
 // Rodada automática ao abrir a empresa: no máximo uma a cada 6 horas (o resto o cron diário faz)
 const HORAS_ENTRE_RODADAS_AUTOMATICAS = 6;
@@ -273,8 +251,7 @@ export async function precisaAtualizar(empresaId: string): Promise<boolean> {
   if (provedorCredito() && (!e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) return true;
   if (provedorCertidoes()) {
     const ult = ultimasPorTipo(e.certidoes);
-    if (TIPOS_CERTIDAO.some((t) => statusCertidao(ult.get(t.tipo)) !== "OK")) return true;
+    if (TIPOS_CERTIDAO.some((t) => !exigeGovBr(t.tipo, e.uf) && statusCertidao(ult.get(t.tipo)) !== "OK")) return true;
   }
-  const socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-  return (await sociosParaConsultar(socios, false)).length > 0;
+  return false;
 }

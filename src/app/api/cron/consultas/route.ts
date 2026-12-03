@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { atualizarReceita, consultarCreditoEmpresa, consultarCreditoSocio, emitirCertidoes, type Passo } from "@/lib/consultas/servico";
+import { TIPOS_CERTIDAO, exigeGovBr } from "@/lib/certidoes";
+import { atualizarReceita, consultarCreditoEmpresa, emitirCertidoes, type Passo } from "@/lib/consultas/servico";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,20 +32,20 @@ export async function GET(req: Request) {
   if (autorizado) {
     // Empresas sem certidão válida para os próximos 15 dias, as mais urgentes primeiro
     const em15 = new Date(Date.now() + 15 * 864e5);
-    const todas = await db.empresa.findMany({ select: { id: true, certidoes: { select: { tipo: true, validade: true, situacao: true, emitidaEm: true } } } });
+    const todas = await db.empresa.findMany({ select: { id: true, uf: true, certidoes: { select: { tipo: true, validade: true, situacao: true, emitidaEm: true } } } });
     const precisam = todas.filter((e) => {
+      // Certidão de emissão manual obrigatória (estadual de MG) não ocupa vaga do robô
+      const automaticas = TIPOS_CERTIDAO.map((t) => t.tipo).filter((t) => !exigeGovBr(t, e.uf));
       const ult = new Map<string, (typeof e.certidoes)[number]>();
-      for (const c of [...e.certidoes].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!ult.has(c.tipo)) ult.set(c.tipo, c);
-      return ult.size < 5 || [...ult.values()].some((c) => c.situacao === "POSITIVA" || c.situacao === "ERRO" || (c.validade && c.validade < em15));
+      for (const c of [...e.certidoes].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!ult.has(c.tipo) && automaticas.includes(c.tipo)) ult.set(c.tipo, c);
+      return ult.size < automaticas.length || [...ult.values()].some((c) => c.situacao === "POSITIVA" || c.situacao === "ERRO" || (c.validade && c.validade < em15));
     }).slice(0, limite);
     for (const e of precisam) add(e.id, await emitirCertidoes(e.id, null));
 
     if (process.env.CONSULTA_CREDITO_AUTOMATICA === "sim") {
-      const empresas = await db.empresa.findMany({ take: limite, orderBy: { creditoAtualizadoEm: { sort: "asc", nulls: "first" } }, select: { id: true, socios: { select: { socioId: true } } } });
-      for (const e of empresas) {
-        add(e.id, await consultarCreditoEmpresa(e.id, null));
-        for (const s of e.socios) add(e.id, await consultarCreditoSocio(s.socioId, null));
-      }
+      // Só o CNPJ: o CPF de cada sócio é consultado na página do sócio
+      const empresas = await db.empresa.findMany({ take: limite, orderBy: { creditoAtualizadoEm: { sort: "asc", nulls: "first" } }, select: { id: true } });
+      for (const e of empresas) add(e.id, await consultarCreditoEmpresa(e.id, null));
     }
   }
   // Só números na resposta: a URL é pública e o detalhe (nomes, pendências) fica na tela de Consultas

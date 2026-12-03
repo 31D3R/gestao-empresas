@@ -20,7 +20,7 @@ export function BotaoConsultas({ empresaId, provedores, emAndamento }: { empresa
         <div>
           <h2 className="font-semibold">Consultas automáticas</h2>
           <p className="text-xs text-slate-500">
-            Receita (grátis) · Certidões: {provedores.certidoes ?? "não ligada"} · Crédito CNPJ e CPF dos sócios: {provedores.credito ?? "não ligada"}
+            Receita (grátis) · Certidões: {provedores.certidoes ?? "não ligada"} · Crédito do CNPJ: {provedores.credito ?? "não ligada"} · CPF dos sócios: na página de cada sócio
           </p>
           <p className="text-xs text-slate-500">Ao abrir a empresa, o que estiver faltando ou vencido é consultado sozinho.</p>
         </div>

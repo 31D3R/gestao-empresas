@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { formatarCPF } from "@/lib/documentos";
 
+
 export default async function Socios() {
   await exigir(...EQUIPE);
   const socios = await db.socio.findMany({ orderBy: { nome: "asc" }, include: { empresas: { include: { empresa: { select: { razaoSocial: true, nomeFantasia: true } } } } } });

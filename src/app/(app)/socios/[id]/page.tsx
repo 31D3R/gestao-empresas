@@ -11,6 +11,7 @@ import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { desvincularEmpresa, excluirSocio, vincularEmpresa } from "@/app/actions/socios";
 import type { ResultadoCredito } from "@/lib/consultas";
 
+
 export default async function Socio({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
@@ -56,14 +57,17 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
           {s.situacaoCredito === "RESTRICAO" && (
             <p className="rounded bg-amber-50 p-2 text-xs">Dica: negocie e quite as pendências antes de pedir crédito para a empresa. O banco olha o CPF dos sócios na análise.</p>
           )}
-          <BotaoCredito socioId={s.id} habilitado={s.consentimentoConsulta} />
+          <BotaoCredito socioId={s.id} />
           {s.consentimentoEm && s.consentimentoConsulta ? (
             <p className="text-xs text-slate-500">
               Consentimento registrado em {s.consentimentoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
               {s.consentimentoOrigem === "LINK" ? ` pelo próprio sócio, pelo link${s.consentimentoIp ? ` (IP ${s.consentimentoIp})` : ""}.` : " pela equipe (termo assinado arquivado)."}
             </p>
           ) : (
-            <BotaoConvite socioId={s.id} telefone={s.telefone} nome={s.nome} />
+            <>
+              <p className="text-xs text-slate-500">Sem autorização do sócio: a consulta usa a base legal de proteção do crédito (LGPD, art. 7º, X), registrada em cada consulta. Se quiser a autorização dele também:</p>
+              <BotaoConvite socioId={s.id} telefone={s.telefone} nome={s.nome} />
+            </>
           )}
         </div>
         <div className="card lg:col-span-2">

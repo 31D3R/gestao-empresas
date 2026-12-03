@@ -1,10 +1,7 @@
 import { db } from "@/lib/db";
 
 /** Itens que a tela acompanha com "carregando". */
-export type ItemAndamento = "RECEITA" | "CREDITO" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL" | `CPF:${string}`;
-
-/** Item do CPF de um sócio (a coluna "Nome limpo" mostra carregando nessa linha). */
-export const itemCPF = (socioId: string): ItemAndamento => `CPF:${socioId}`;
+export type ItemAndamento = "RECEITA" | "CREDITO" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL";
 
 // Passou disso, a função provavelmente caiu (limite da Vercel é 5 min): a tela para de esperar
 const VALIDADE_MS = 6 * 60 * 1000;
@@ -39,4 +36,10 @@ export async function limpar(empresaId: string) {
 export async function emAndamento(empresaId: string): Promise<ItemAndamento[]> {
   const l = await db.consultaAndamento.findMany({ where: { empresaId, iniciadoEm: { gt: recente() } }, select: { item: true } });
   return l.map((x) => x.item as ItemAndamento);
+}
+
+/** Todos os itens esperando resposta, de todas as empresas (listas de empresas e de sócios). */
+export async function todosEmAndamento(): Promise<{ empresaId: string; item: ItemAndamento }[]> {
+  const l = await db.consultaAndamento.findMany({ where: { iniciadoEm: { gt: recente() } }, select: { empresaId: true, item: true } });
+  return l.map((x) => ({ empresaId: x.empresaId, item: x.item as ItemAndamento }));
 }
