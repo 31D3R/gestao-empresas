@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
-import { soDigitos, validarCNPJ } from "@/lib/documentos";
+import { soDigitos, validarCNPJ, validarCPF } from "@/lib/documentos";
+import { confereComReceita, normalizarNome } from "@/lib/qsa";
+import type { SocioQSA } from "@/lib/consultas";
 import { provedorCNPJ } from "@/lib/consultas";
 import { atualizarTudo, camposDaReceita, type Passo } from "@/lib/consultas/servico";
 
@@ -108,4 +110,28 @@ export async function atualizarConsultas(empresaId: string, forcar: boolean): Pr
   revalidatePath(`/empresas/${empresaId}`);
   revalidatePath("/");
   return { passos };
+}
+
+/**
+ * Cadastra e vincula um sócio que aparece no quadro da Receita. A Receita só mostra parte do CPF,
+ * então a equipe informa o CPF completo e o sistema confere com os dígitos que a Receita mostra.
+ */
+export async function cadastrarSocioDaReceita(empresaId: string, indice: number, _: unknown, form: FormData) {
+  await exigir(...EQUIPE);
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
+  const q = ((e.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? [])[indice];
+  if (!q) return { erro: "Sócio não encontrado no quadro da Receita. Atualize as consultas." };
+  const cpf = soDigitos(String(form.get("cpf") || ""));
+  if (!validarCPF(cpf)) return { erro: "CPF inválido." };
+  if (!confereComReceita(cpf, q.documento)) return { erro: "Este CPF não bate com o que a Receita mostra para este sócio." };
+  const existente = await db.socio.findUnique({ where: { cpf } });
+  if (existente && normalizarNome(existente.nome) !== normalizarNome(q.nome)) return { erro: `Este CPF já está cadastrado para ${existente.nome}.` };
+  const socio = existente ?? (await db.socio.create({ data: { cpf, nome: q.nome, situacaoCredito: "NAO_CONSULTADO" } }));
+  await db.empresaSocio.upsert({
+    where: { empresaId_socioId: { empresaId, socioId: socio.id } },
+    update: {},
+    create: { empresaId, socioId: socio.id, qualificacao: q.qualificacao ?? null, dataEntrada: q.dataEntrada ? new Date(q.dataEntrada) : null },
+  });
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: `${q.nome} cadastrado e vinculado.` };
 }

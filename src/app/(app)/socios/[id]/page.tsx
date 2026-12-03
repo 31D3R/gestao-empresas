@@ -6,6 +6,7 @@ import { dataBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
 import { FormSocio } from "@/components/FormSocio";
 import { BotaoCredito } from "@/components/BotaoCredito";
 import { Pendencias } from "@/components/Pendencias";
+import { BotaoConvite } from "@/components/BotaoConvite";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { excluirSocio } from "@/app/actions/socios";
 import type { ResultadoCredito } from "@/lib/consultas";
@@ -55,7 +56,14 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
             <p className="rounded bg-amber-50 p-2 text-xs">Dica: negocie e quite as pendências antes de pedir crédito para a empresa. O banco olha o CPF dos sócios na análise.</p>
           )}
           <BotaoCredito socioId={s.id} habilitado={s.consentimentoConsulta} />
-          {s.consentimentoEm && <p className="text-xs text-slate-500">Consentimento registrado em {dataBR(s.consentimentoEm)}.</p>}
+          {s.consentimentoEm && s.consentimentoConsulta ? (
+            <p className="text-xs text-slate-500">
+              Consentimento registrado em {s.consentimentoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+              {s.consentimentoOrigem === "LINK" ? ` pelo próprio sócio, pelo link${s.consentimentoIp ? ` (IP ${s.consentimentoIp})` : ""}.` : " pela equipe (termo assinado arquivado)."}
+            </p>
+          ) : (
+            <BotaoConvite socioId={s.id} telefone={s.telefone} nome={s.nome} />
+          )}
         </div>
         <div className="card lg:col-span-2">
           <h2 className="mb-3 font-semibold">Cadastro</h2>

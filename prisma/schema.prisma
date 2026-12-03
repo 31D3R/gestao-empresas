@@ -98,6 +98,12 @@ model Socio {
   consentimentoConsulta   Boolean   @default(false)
   consentimentoEm         DateTime?
   consentimentoTexto      String?
+  consentimentoOrigem     String?   // LINK (o próprio sócio aceitou) | EQUIPE (termo assinado arquivado)
+  consentimentoIp         String?
+  consentimentoAgente     String?   // navegador usado no aceite
+  // Convite para o sócio autorizar pelo link: guardamos só o hash do código
+  conviteHash             String?   @unique
+  conviteExpira           DateTime?
   // Resultado resumido da última consulta de crédito
   situacaoCredito   String?   // LIMPO | RESTRICAO | NAO_CONSULTADO
   scoreCredito      Int?
