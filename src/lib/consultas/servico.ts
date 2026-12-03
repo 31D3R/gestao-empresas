@@ -17,7 +17,7 @@ import { concluir, emAndamento, limpar, marcar, reservar, type ItemAndamento } f
  *  - Receita: grátis, sempre atualiza quando pedido
  */
 const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
-// Falha costuma ser instabilidade do órgão: tenta de novo no dia seguinte (o cron faz isso sozinho)
+// Falha costuma ser instabilidade do órgão: o clique em "Atualizar consultas" só tenta de novo no dia seguinte (ou na hora, com "consultar de novo")
 const DIAS_FALHA = 1;
 const DIAS_FALHA_PERMANENTE = 30;
 /** Erro que não se resolve sozinho: falta login/certificado/parâmetro ou o órgão não é atendido. */
@@ -105,9 +105,9 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
   const ult = ultimasPorTipo(e.certidoes);
   const passos: Passo[] = [];
   const alvo = { cnpj: e.cnpj, uf: e.uf, municipio: e.municipio, inscricaoEstadual: e.inscricaoEstadual, inscricaoMunicipal: e.inscricaoMunicipal };
-  // Não insiste numa certidão que falhou há pouco. Instabilidade do órgão: tenta no dia seguinte.
+  // Não insiste numa certidão que falhou há pouco. Instabilidade do órgão: só tenta de novo a partir do dia seguinte.
   // Falta de dado que só a empresa tem (login gov.br, certificado, município sem integração): espera 30 dias,
-  // para o cron não pagar a mesma falha todo dia.
+  // para cliques repetidos em "Atualizar consultas" não pagarem a mesma falha. "Consultar de novo" ignora a espera.
   const recentes = forcar ? [] : await db.consulta.findMany({
     where: { empresaId, criadoEm: { gt: diasAtras(DIAS_FALHA_PERMANENTE) }, tipo: { in: TIPOS_CERTIDAO.map((t) => `CERTIDAO_${t.tipo}` as const) } },
     orderBy: { criadoEm: "desc" },
@@ -124,8 +124,8 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
       passos.push({
         item: t.nome, ok: false, custo: 0,
         msg: permanente
-          ? `Não dá para emitir automático (${f.erro}). Registre esta certidão à mão. Nova tentativa só em ${DIAS_FALHA_PERMANENTE} dias ou se marcar "consultar de novo".`
-          : `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática amanhã, ou marque "consultar de novo".`,
+          ? `Não dá para emitir automático (${f.erro}). Registre esta certidão à mão. Para tentar antes de ${DIAS_FALHA_PERMANENTE} dias, marque "consultar de novo" e clique em "Atualizar consultas".`
+          : `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Não há nova tentativa automática: clique em "Atualizar consultas" a partir de amanhã, ou marque "consultar de novo" para tentar agora.`,
       });
   }
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão

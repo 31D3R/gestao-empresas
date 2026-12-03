@@ -70,7 +70,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           <div><label className="label">Link do PDF (Drive etc.)</label><input name="arquivoUrl" type="url" className="input" /></div>
           <button className="btn sm:col-span-3 sm:w-fit">Registrar</button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas em &quot;Atualizar consultas&quot; e renovadas sozinhas antes de vencer. Use este registro manual só se precisar. O mais rápido é &quot;enviar PDF&quot; no quadro da certidão: o sistema lê situação, validade e código do próprio PDF.</p>
+        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas quando você clica em &quot;Atualizar consultas&quot;. Não há renovação automática: perto do vencimento, clique de novo. Use este registro manual só se precisar. O mais rápido é &quot;enviar PDF&quot; no quadro da certidão: o sistema lê situação, validade e código do próprio PDF.</p>
       </details>
     </div>
   );
