@@ -1,0 +1,158 @@
+import { Prisma, type TipoCertidao } from "@prisma/client";
+import { db } from "@/lib/db";
+import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
+import type { DadosCNPJ } from "./tipos";
+
+/**
+ * Orquestra as consultas automáticas. Toda chamada a provedor gera um registro em Consulta
+ * (quem pediu, quando, provedor, custo, resposta): é a trilha de auditoria exigida pela LGPD
+ * e o controle de gasto.
+ *
+ * Cache: não paga de novo se já existe resultado recente.
+ *  - Crédito (CPF e CNPJ): CACHE_CREDITO_DIAS (padrão 30)
+ *  - Certidões: só emite quando a última está faltando, vencida, com pendência ou vencendo em até 15 dias
+ *  - Receita: grátis, sempre atualiza quando pedido
+ */
+const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
+const DIAS_FALHA = 7;
+const TEXTO_SITUACAO = {
+  NEGATIVA: "em dia",
+  POSITIVA_COM_EFEITO_NEGATIVA: "em dia (positiva com efeito de negativa)",
+  POSITIVA: "com pendência: veja o motivo no card da certidão",
+  ERRO: "o órgão não emitiu; veja o motivo no card da certidão",
+} as const;
+const diasAtras = (d: number) => new Date(Date.now() - d * 864e5);
+const json = (v: unknown) => (v == null ? undefined : (v as Prisma.InputJsonValue));
+
+export interface Passo { item: string; ok: boolean; msg: string; custo: number }
+
+export function normalizarSituacao(s?: string | null) {
+  return s ? s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase() : null;
+}
+
+export function camposDaReceita(d: DadosCNPJ) {
+  return {
+    razaoSocial: d.razaoSocial,
+    nomeFantasia: d.nomeFantasia ?? null,
+    situacaoCadastral: normalizarSituacao(d.situacaoCadastral),
+    dataAbertura: d.dataAbertura ? new Date(d.dataAbertura) : null,
+    naturezaJuridica: d.naturezaJuridica ?? null,
+    porte: d.porte ?? null,
+    regimeTributario: d.regimeTributario ?? null,
+    capitalSocial: d.capitalSocial ?? null,
+    cnaePrincipal: d.cnaePrincipal ?? null,
+    cnaesSecundarios: d.cnaesSecundarios ?? [],
+    email: d.email ?? null,
+    telefone: d.telefone ?? null,
+    cep: d.cep ?? null,
+    logradouro: d.logradouro ?? null,
+    numero: d.numero ?? null,
+    complemento: d.complemento ?? null,
+    bairro: d.bairro ?? null,
+    municipio: d.municipio ?? null,
+    uf: d.uf ?? null,
+    dadosReceita: { qsa: d.qsa, bruto: d.bruto } as unknown as Prisma.InputJsonValue,
+    receitaAtualizadaEm: new Date(),
+  };
+}
+
+/** Situação cadastral na Receita (fontes gratuitas). Não sobrescreve dados editados à mão como regime. */
+export async function atualizarReceita(empresaId: string, usuarioId: string | null): Promise<Passo> {
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
+  const r = await provedorCNPJ().consultarCNPJ(e.cnpj);
+  await db.consulta.create({
+    data: { tipo: "CNPJ_RECEITA", provedor: r.provedor, documento: e.cnpj, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados?.bruto), empresaId, usuarioId },
+  });
+  if (!r.ok || !r.dados) return { item: "Receita Federal", ok: false, msg: r.erro ?? "falhou", custo: 0 };
+  const campos = camposDaReceita(r.dados);
+  await db.empresa.update({ where: { id: empresaId }, data: { ...campos, regimeTributario: campos.regimeTributario ?? e.regimeTributario } });
+  return { item: "Receita Federal", ok: true, msg: `Situação: ${campos.situacaoCadastral ?? "—"}`, custo: 0 };
+}
+
+/** Emite as certidões que estão faltando, vencidas, com pendência ou vencendo. */
+export async function emitirCertidoes(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
+  const p = provedorCertidoes();
+  if (!p) return [{ item: "Certidões", ok: false, msg: "Emissão automática ainda não ligada (falta a chave do fornecedor).", custo: 0 }];
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
+  const ult = ultimasPorTipo(e.certidoes);
+  const passos: Passo[] = [];
+  const alvo = { cnpj: e.cnpj, uf: e.uf, municipio: e.municipio, inscricaoEstadual: e.inscricaoEstadual, inscricaoMunicipal: e.inscricaoMunicipal };
+  // Não insiste todo dia numa certidão que falhou há pouco (ex.: prefeitura sem integração): espera DIAS_FALHA
+  const falhas = forcar ? [] : await db.consulta.findMany({
+    where: { empresaId, sucesso: false, criadoEm: { gt: diasAtras(DIAS_FALHA) }, tipo: { in: TIPOS_CERTIDAO.map((t) => `CERTIDAO_${t.tipo}` as const) } },
+    select: { tipo: true, erro: true, criadoEm: true },
+  });
+  for (const f of falhas.filter((f, i) => falhas.findIndex((g) => g.tipo === f.tipo) === i)) {
+    const t = TIPOS_CERTIDAO.find((x) => `CERTIDAO_${x.tipo}` === f.tipo)!;
+    if (statusCertidao(ult.get(t.tipo)) !== "OK")
+      passos.push({ item: t.nome, ok: false, msg: `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática em até ${DIAS_FALHA} dias, ou marque "consultar de novo".`, custo: 0 });
+  }
+  const pular = new Set(falhas.map((f) => f.tipo));
+  // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
+  const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
+  const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
+  const resultados = await Promise.all(tipos.map(async (t) => ({ t, r: await p.emitir(t.tipo, alvo) })));
+  for (const { t, r } of resultados) {
+    await db.consulta.create({
+      data: { tipo: `CERTIDAO_${t.tipo}`, provedor: r.provedor, documento: e.cnpj, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados?.bruto), empresaId, usuarioId },
+    });
+    if (r.ok && r.dados) {
+      await db.certidao.create({
+        data: {
+          empresaId, tipo: t.tipo, situacao: r.dados.situacao, emitidaEm: r.dados.emitidaEm, validade: r.dados.validade ?? null,
+          codigo: r.dados.codigo ?? null, arquivoUrl: r.dados.arquivoUrl ?? null, mensagem: r.dados.mensagem ?? null, provedor: r.provedor,
+        },
+      });
+    }
+    passos.push({ item: nomes.get(t.tipo)!, ok: r.ok && r.dados!.situacao !== "ERRO", msg: r.ok ? TEXTO_SITUACAO[r.dados!.situacao] : r.erro ?? "falhou", custo: r.custo });
+  }
+  if (!passos.length) passos.push({ item: "Certidões", ok: true, msg: "Todas em dia, nada a emitir.", custo: 0 });
+  return passos;
+}
+
+/** Crédito do CNPJ (negativações, protestos, score da empresa). */
+export async function consultarCreditoEmpresa(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
+  const p = provedorCredito();
+  if (!p) return { item: "Crédito do CNPJ", ok: false, msg: "Consulta de crédito ainda não ligada (falta a chave do fornecedor).", custo: 0 };
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
+  if (!forcar && e.creditoAtualizadoEm && e.creditoAtualizadoEm > diasAtras(DIAS_CREDITO))
+    return { item: "Crédito do CNPJ", ok: true, msg: `Consultado em ${e.creditoAtualizadoEm.toLocaleDateString("pt-BR")}, dentro do prazo de ${DIAS_CREDITO} dias.`, custo: 0 };
+  const r = await p.consultarCNPJ(e.cnpj);
+  await db.consulta.create({
+    data: { tipo: "CNPJ_CREDITO", provedor: r.provedor, documento: e.cnpj, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), empresaId, usuarioId },
+  });
+  if (!r.ok || !r.dados) return { item: "Crédito do CNPJ", ok: false, msg: r.erro ?? "falhou", custo: r.custo };
+  await db.empresa.update({ where: { id: empresaId }, data: { situacaoCredito: r.dados.situacao, scoreCredito: r.dados.score ?? null, creditoAtualizadoEm: new Date() } });
+  return { item: "Crédito do CNPJ", ok: true, msg: r.dados.situacao === "LIMPO" ? "sem restrição" : `${r.dados.pendencias.length} pendência(s)`, custo: r.custo };
+}
+
+/** Crédito do CPF do sócio. Só roda com consentimento LGPD registrado. */
+export async function consultarCreditoSocio(socioId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
+  const s = await db.socio.findUniqueOrThrow({ where: { id: socioId } });
+  const item = `CPF de ${s.nome.split(" ")[0]}`;
+  if (!s.consentimentoConsulta) return { item, ok: false, msg: "Sem consentimento LGPD registrado. Consulta não feita.", custo: 0 };
+  const p = provedorCredito();
+  if (!p) return { item, ok: false, msg: "Consulta de crédito ainda não ligada (falta a chave do fornecedor).", custo: 0 };
+  if (!forcar && s.creditoAtualizadoEm && s.creditoAtualizadoEm > diasAtras(DIAS_CREDITO))
+    return { item, ok: true, msg: `Consultado em ${s.creditoAtualizadoEm.toLocaleDateString("pt-BR")}, dentro do prazo de ${DIAS_CREDITO} dias.`, custo: 0 };
+  const r = await p.consultarCPF(s.cpf);
+  await db.consulta.create({
+    data: { tipo: "CPF_CREDITO", provedor: r.provedor, documento: s.cpf, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), socioId, usuarioId },
+  });
+  if (!r.ok || !r.dados) return { item, ok: false, msg: r.erro ?? "falhou", custo: r.custo };
+  await db.socio.update({ where: { id: socioId }, data: { situacaoCredito: r.dados.situacao, scoreCredito: r.dados.score ?? null, creditoAtualizadoEm: new Date() } });
+  return { item, ok: true, msg: r.dados.situacao === "LIMPO" ? "nome limpo" : `${r.dados.pendencias.length} pendência(s)`, custo: r.custo };
+}
+
+/** Tudo o que alimenta o painel de saúde, de uma vez. */
+export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
+  const socios = await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } });
+  const receita = await atualizarReceita(empresaId, usuarioId); // primeiro: UF e município alimentam as certidões
+  const [certidoes, credito, ...cpfs] = await Promise.all([
+    emitirCertidoes(empresaId, usuarioId, forcar),
+    consultarCreditoEmpresa(empresaId, usuarioId, forcar),
+    ...socios.map((s) => consultarCreditoSocio(s.socioId, usuarioId, forcar)),
+  ]);
+  return [receita, ...certidoes, credito, ...cpfs];
+}

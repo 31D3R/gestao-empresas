@@ -3,13 +3,18 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { brl, dataBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
-import { consultarCNPJ, vincularSocio, desvincularSocio, excluirEmpresa } from "@/app/actions/empresas";
+import { vincularSocio, desvincularSocio, excluirEmpresa } from "@/app/actions/empresas";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { FormEmpresa } from "@/components/FormEmpresa";
 import { Certidoes } from "@/components/Certidoes";
 import { PainelSaude } from "@/components/PainelSaude";
 import { saudeEmpresa } from "@/lib/saude";
-import type { SocioQSA } from "@/lib/consultas";
+import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/consultas";
+import { BotaoConsultas } from "@/components/BotaoConsultas";
+import { Pendencias } from "@/components/Pendencias";
+
+// Certidões podem levar dezenas de segundos em cada órgão
+export const maxDuration = 120;
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await exigir(...EQUIPE);
@@ -23,12 +28,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   const todosSocios = await db.socio.findMany({ orderBy: { nome: "asc" }, select: { id: true, nome: true, cpf: true } });
   const qsa = ((e.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []) as SocioQSA[];
   const cnaes = (e.cnaesSecundarios as { codigo: string; descricao: string }[] | null) ?? [];
-  const atualizar = async () => {
-    "use server";
-    const f = new FormData();
-    f.set("cnpj", e.cnpj);
-    await consultarCNPJ(null, f);
-  };
+  const ultCredito = await db.consulta.findFirst({ where: { empresaId: e.id, tipo: "CNPJ_CREDITO", sucesso: true }, orderBy: { criadoEm: "desc" } });
 
   return (
     <div className="space-y-6">
@@ -38,7 +38,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
           <h1 className="h1">{e.nomeFantasia || e.razaoSocial}</h1>
           <p className="text-sm text-slate-500">{e.razaoSocial} · {formatarCNPJ(e.cnpj)}</p>
         </div>
-        <div className="flex gap-2"><Link href={`/empresas/${e.id}/financeiro`} className="btn">Financeiro</Link><Link href={`/empresas/${e.id}/presenca`} className="btn">Site e Instagram</Link><form action={atualizar}><button className="btn-sec">Atualizar dados da Receita</button></form>{sessao.perfil === "ADMIN" && <BotaoExcluir acao={excluirEmpresa.bind(null, e.id)} aviso={`Excluir ${e.razaoSocial}? Todo o financeiro, as certidões e os vínculos com sócios desta empresa serão apagados. Os cadastros dos sócios continuam. Não dá para desfazer.`} />}</div>
+        <div className="flex gap-2"><Link href={`/empresas/${e.id}/financeiro`} className="btn">Financeiro</Link><Link href={`/empresas/${e.id}/presenca`} className="btn">Site e Instagram</Link>{sessao.perfil === "ADMIN" && <BotaoExcluir acao={excluirEmpresa.bind(null, e.id)} aviso={`Excluir ${e.razaoSocial}? Todo o financeiro, as certidões e os vínculos com sócios desta empresa serão apagados. Os cadastros dos sócios continuam. Não dá para desfazer.`} />}</div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -64,7 +64,16 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
+      <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} />
+
       <PainelSaude saude={saude} />
+
+      <div className="card space-y-2">
+        <h2 className="font-semibold">Crédito do CNPJ</h2>
+        <p className="text-sm">Situação: <SituacaoCredito s={e.situacaoCredito} />{e.scoreCredito != null && <> · Score <strong>{e.scoreCredito}</strong>/1000</>}</p>
+        {e.creditoAtualizadoEm && <p className="text-xs text-slate-500">Última consulta: {dataBR(e.creditoAtualizadoEm)}</p>}
+        <Pendencias r={ultCredito?.resposta as ResultadoCredito | undefined} />
+      </div>
 
       <Certidoes empresaId={e.id} certidoes={e.certidoes} />
 

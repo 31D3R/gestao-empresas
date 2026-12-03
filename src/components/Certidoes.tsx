@@ -18,8 +18,10 @@ export function Certidoes({ empresaId, certidoes }: { empresaId: string; certido
               <p className="font-medium">{t.nome}</p>
               <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
-              {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" className="text-xs text-teal-800 underline">ver arquivo</a>}
-              {t.link && <a href={t.link} target="_blank" className="mt-1 block text-xs text-teal-800 underline">emitir no site oficial</a>}
+              {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
+              {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
+              {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
+              {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-teal-800 underline">emitir no site oficial</a>}
             </div>
           );
         })}
@@ -35,7 +37,7 @@ export function Certidoes({ empresaId, certidoes }: { empresaId: string; certido
           <div><label className="label">Link do PDF (Drive etc.)</label><input name="arquivoUrl" type="url" className="input" /></div>
           <button className="btn sm:col-span-3 sm:w-fit">Registrar</button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">A emissão automática (pagando por consulta) entra quando escolhermos o fornecedor.</p>
+        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas em &quot;Atualizar consultas&quot; e renovadas sozinhas antes de vencer. Use este registro manual só se precisar.</p>
       </details>
     </div>
   );

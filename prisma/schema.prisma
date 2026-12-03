@@ -55,6 +55,10 @@ model Empresa {
   instagram         String?
   dadosReceita      Json?
   receitaAtualizadaEm DateTime?
+  // Resultado resumido da última consulta de crédito do CNPJ (bureau)
+  situacaoCredito   String?   // LIMPO | RESTRICAO | NAO_CONSULTADO
+  scoreCredito      Int?
+  creditoAtualizadoEm DateTime?
   observacoes       String?
   criadoEm          DateTime  @default(now())
   atualizadoEm      DateTime  @updatedAt
@@ -122,6 +126,7 @@ model EmpresaSocio {
 
 enum TipoConsulta {
   CNPJ_RECEITA
+  CNPJ_CREDITO
   CPF_CREDITO
   CERTIDAO_FEDERAL
   CERTIDAO_FGTS
@@ -173,6 +178,8 @@ model Certidao {
   validade   DateTime?
   codigo     String?
   arquivoUrl String?
+  provedor   String?          // null = registrada à mão
+  mensagem   String?          // texto devolvido pelo órgão (motivo da pendência)
   empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   criadoEm   DateTime         @default(now())
 }

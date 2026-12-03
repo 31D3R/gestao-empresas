@@ -1,4 +1,4 @@
-import type { ProvedorCNPJ, ProvedorCredito } from "./tipos";
+import type { ProvedorCNPJ, ProvedorCredito, ResultadoConsulta, ResultadoCredito } from "./tipos";
 
 // Provedor de teste: não gasta crédito. Usado em desenvolvimento e demonstrações.
 export const mockCNPJ: ProvedorCNPJ = {
@@ -35,21 +35,26 @@ export const mockCNPJ: ProvedorCNPJ = {
   },
 };
 
+async function creditoFalso(doc: string): Promise<ResultadoConsulta<ResultadoCredito>> {
+  const restricao = doc.endsWith("0");
+  return {
+    ok: true,
+    provedor: "mock",
+    custo: 0,
+    dados: {
+      situacao: restricao ? "RESTRICAO" : "LIMPO",
+      score: restricao ? 380 : 780,
+      faixa: restricao ? "Alto risco (DEMONSTRAÇÃO)" : "Baixo risco (DEMONSTRAÇÃO)",
+      protestos: restricao ? 1 : 0,
+      pendencias: restricao ? [{ tipo: "NEGATIVACAO", credor: "BANCO EXEMPLO (DEMONSTRAÇÃO)", valor: 1250.9, data: "2025-08-10" }] : [],
+      bruto: { mock: true },
+    },
+  };
+}
+
+// Só para testes locais: nunca usar em produção, os resultados são inventados.
 export const mockCredito: ProvedorCredito = {
   nome: "mock",
-  async consultarCPF(cpf) {
-    const restricao = cpf.endsWith("0");
-    return {
-      ok: true,
-      provedor: "mock",
-      custo: 0,
-      dados: {
-        situacao: restricao ? "RESTRICAO" : "LIMPO",
-        score: restricao ? 380 : 780,
-        protestos: restricao ? 1 : 0,
-        pendencias: restricao ? [{ tipo: "PEFIN", credor: "BANCO EXEMPLO", valor: 1250.9, data: "2025-08-10" }] : [],
-        bruto: { mock: true },
-      },
-    };
-  },
+  consultarCPF: creditoFalso,
+  consultarCNPJ: creditoFalso,
 };
