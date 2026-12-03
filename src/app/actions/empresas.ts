@@ -5,38 +5,13 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { soDigitos, validarCNPJ } from "@/lib/documentos";
-import { provedorCNPJ, type DadosCNPJ } from "@/lib/consultas";
+import { provedorCNPJ } from "@/lib/consultas";
+import { atualizarTudo, camposDaReceita, type Passo } from "@/lib/consultas/servico";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
   return v === "" ? null : v;
 };
-
-function camposDaReceita(d: DadosCNPJ) {
-  return {
-    razaoSocial: d.razaoSocial,
-    nomeFantasia: d.nomeFantasia ?? null,
-    situacaoCadastral: d.situacaoCadastral ?? null,
-    dataAbertura: d.dataAbertura ? new Date(d.dataAbertura) : null,
-    naturezaJuridica: d.naturezaJuridica ?? null,
-    porte: d.porte ?? null,
-    regimeTributario: d.regimeTributario ?? null,
-    capitalSocial: d.capitalSocial ?? null,
-    cnaePrincipal: d.cnaePrincipal ?? null,
-    cnaesSecundarios: d.cnaesSecundarios ?? [],
-    email: d.email ?? null,
-    telefone: d.telefone ?? null,
-    cep: d.cep ?? null,
-    logradouro: d.logradouro ?? null,
-    numero: d.numero ?? null,
-    complemento: d.complemento ?? null,
-    bairro: d.bairro ?? null,
-    municipio: d.municipio ?? null,
-    uf: d.uf ?? null,
-    dadosReceita: { qsa: d.qsa, bruto: d.bruto } as unknown as Prisma.InputJsonValue,
-    receitaAtualizadaEm: new Date(),
-  };
-}
 
 /** Consulta o CNPJ no provedor, registra o custo e cria ou atualiza a empresa. */
 export async function consultarCNPJ(_: unknown, form: FormData) {
@@ -121,4 +96,16 @@ export async function excluirEmpresa(id: string) {
   await db.empresa.delete({ where: { id } });
   revalidatePath("/empresas");
   redirect("/empresas");
+}
+
+/**
+ * Atualiza Receita, certidões, crédito do CNPJ e CPF dos sócios (com consentimento).
+ * forcar=true ignora o cache e paga de novo as consultas.
+ */
+export async function atualizarConsultas(empresaId: string, forcar: boolean): Promise<{ passos: Passo[] }> {
+  const s = await exigir(...EQUIPE);
+  const passos = await atualizarTudo(empresaId, s.id, forcar);
+  revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath("/");
+  return { passos };
 }

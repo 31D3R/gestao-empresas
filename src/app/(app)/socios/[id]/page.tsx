@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
-import { brl, dataBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
+import { dataBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
 import { FormSocio } from "@/components/FormSocio";
 import { BotaoCredito } from "@/components/BotaoCredito";
+import { Pendencias } from "@/components/Pendencias";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { excluirSocio } from "@/app/actions/socios";
 import type { ResultadoCredito } from "@/lib/consultas";
@@ -47,13 +48,9 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
             Situação:{" "}
             {s.situacaoCredito === "LIMPO" ? <span className="tag bg-teal-100 text-teal-800">Limpo</span> : s.situacaoCredito === "RESTRICAO" ? <span className="tag bg-red-100 text-red-800">Com restrição</span> : <span className="tag bg-slate-100 text-slate-600">Não consultado</span>}
           </p>
-          {s.scoreCredito != null && <p className="text-sm">Score: <strong>{s.scoreCredito}</strong></p>}
+          {s.scoreCredito != null && <p className="text-sm">Score: <strong>{s.scoreCredito}</strong>/1000</p>}
           {s.creditoAtualizadoEm && <p className="text-xs text-slate-500">Última consulta: {dataBR(s.creditoAtualizadoEm)}</p>}
-          {ultima?.pendencias?.length ? (
-            <ul className="space-y-1 text-sm">
-              {ultima.pendencias.map((p, i) => <li key={i} className="rounded bg-red-50 p-2">{p.tipo} · {p.credor} · {brl(p.valor)} · {dataBR(p.data)}</li>)}
-            </ul>
-          ) : null}
+          <Pendencias r={ultima} />
           {s.situacaoCredito === "RESTRICAO" && (
             <p className="rounded bg-amber-50 p-2 text-xs">Dica: negocie e quite as pendências antes de pedir crédito para a empresa. O banco olha o CPF dos sócios na análise.</p>
           )}
