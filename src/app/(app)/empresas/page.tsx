@@ -4,6 +4,9 @@ import { exigir, EQUIPE } from "@/lib/auth";
 import { formatarCNPJ } from "@/lib/documentos";
 import { FormCNPJ } from "@/components/FormCNPJ";
 
+// Ao cadastrar, as consultas (certidões e crédito) rodam logo depois da resposta e podem levar 1 a 2 minutos
+export const maxDuration = 300;
+
 export default async function Empresas() {
   await exigir(...EQUIPE);
   const empresas = await db.empresa.findMany({ orderBy: { razaoSocial: "asc" }, include: { _count: { select: { socios: true } } } });
