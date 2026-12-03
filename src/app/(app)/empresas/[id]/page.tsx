@@ -112,7 +112,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         </>)}
       </div>
 
-      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} certidoes={e.certidoes} carregando={carregando} falhas={falhas} />
+      <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} municipio={e.municipio} certidoes={e.certidoes} carregando={carregando} falhas={falhas} />
 
       <div className="card space-y-4">
         <h2 className="font-semibold">Sócios</h2>

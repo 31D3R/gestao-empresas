@@ -1,21 +1,26 @@
 import type { TipoCertidao, SituacaoCertidao } from "@prisma/client";
 
 export const TIPOS_CERTIDAO: { tipo: TipoCertidao; nome: string; link?: string }[] = [
-  { tipo: "FEDERAL", nome: "Federal (Receita/PGFN)", link: "https://solucoes.receita.fazenda.gov.br/servicos/certidaointernet/pj/emitir" },
-  { tipo: "FGTS", nome: "FGTS (CRF Caixa)", link: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
-  { tipo: "TRABALHISTA", nome: "Trabalhista (CNDT/TST)", link: "https://cndt-certidao.tst.jus.br/inicio.faces" },
+  // Endereços conferidos em 03/12/2026. A Receita trocou o serviço antigo (solucoes.receita...) pelo novo em 2025.
+  { tipo: "FEDERAL", nome: "Federal (Receita/PGFN)", link: "https://servicos.receitafederal.gov.br/servico/certidoes/#/home" },
+  { tipo: "FGTS", nome: "FGTS (CRF Caixa)", link: "https://consulta-crf.caixa.gov.br/" },
+  { tipo: "TRABALHISTA", nome: "Trabalhista (CNDT/TST)", link: "https://cndt-certidao.tst.jus.br/" },
   { tipo: "ESTADUAL", nome: "Estadual (SEFAZ)" },
   { tipo: "MUNICIPAL", nome: "Municipal (Prefeitura)" },
 ];
 
 /** Sites estaduais que emitem a certidão pela internet. Os demais ficam sem link até alguém precisar. */
 const SITE_ESTADUAL: Record<string, string> = {
-  MG: "https://cdt.fazenda.mg.gov.br/",
+  // Botão "Solicitar serviço" da página oficial (mg.gov.br): entra com gov.br prata/ouro
+  MG: "https://cidadao.mg.gov.br/#/egov/dashboard?codRecurso=IMPOSTOS013",
 };
 
 /** Link de emissão no site oficial para este tipo, considerando a UF da empresa. */
-export function linkEmissao(tipo: TipoCertidao, uf?: string | null) {
+export function linkEmissao(tipo: TipoCertidao, uf?: string | null, municipio?: string | null) {
   if (tipo === "ESTADUAL") return uf ? SITE_ESTADUAL[uf.toUpperCase()] : undefined;
+  // Cada prefeitura tem o seu site: abre a busca já com a cidade da empresa
+  if (tipo === "MUNICIPAL")
+    return municipio ? `https://www.google.com/search?q=${encodeURIComponent(`certidão negativa de débitos municipais prefeitura ${municipio} ${uf ?? ""}`.trim())}` : undefined;
   return TIPOS_CERTIDAO.find((t) => t.tipo === tipo)?.link;
 }
 

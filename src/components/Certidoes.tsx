@@ -7,8 +7,8 @@ import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
 import { Carregando } from "./Carregando";
 import { registrarCertidao } from "@/app/actions/certidoes";
 
-export function Certidoes({ empresaId, cnpj, uf, certidoes, carregando = [], falhas = {} }: {
-  empresaId: string; cnpj: string; uf?: string | null; certidoes: Certidao[];
+export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregando = [], falhas = {} }: {
+  empresaId: string; cnpj: string; uf?: string | null; municipio?: string | null; certidoes: Certidao[];
   /** Tipos esperando resposta do órgão agora. */
   carregando?: string[];
   /** Última tentativa automática que falhou, por tipo (só quando é mais nova que a última certidão). */
@@ -23,13 +23,13 @@ export function Certidoes({ empresaId, cnpj, uf, certidoes, carregando = [], fal
         {TIPOS_CERTIDAO.map((t) => {
           const c = ultimas.get(t.tipo);
           const st = ESTILO_STATUS[statusCertidao(c)];
-          const link = linkEmissao(t.tipo, uf);
+          const link = linkEmissao(t.tipo, uf, municipio);
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
               {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
               {exigeGovBr(t.tipo, uf ?? null) && statusCertidao(c) !== "OK" && (
-                <p className="mt-1 text-xs text-slate-600">Em MG o site da Fazenda pede login gov.br, então esta não sai automática. Clique em &quot;emitir no site oficial&quot; (o CNPJ já vai copiado), baixe o PDF e use &quot;enviar PDF&quot;: o sistema lê situação e validade sozinho.</p>
+                <p className="mt-1 text-xs text-slate-600">Em MG esta certidão pede login gov.br (prata ou ouro) com o CNPJ vinculado à sua conta, então não sai automática. Clique em &quot;emitir no site oficial&quot; (o CNPJ já vai copiado), entre com o gov.br, baixe o PDF e use &quot;enviar PDF&quot;: o sistema lê situação e validade sozinho.</p>
               )}
               {!carregando.includes(t.tipo) && !exigeGovBr(t.tipo, uf ?? null) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
                 <p className="mt-1 text-xs text-amber-800">Tentativa automática em {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
