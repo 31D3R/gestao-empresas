@@ -237,21 +237,3 @@ export async function prepararConsultas(empresaId: string, forcar = false): Prom
   await marcar(empresaId, itens);
   return true;
 }
-
-
-// Rodada automática ao abrir a empresa: no máximo uma a cada 6 horas (o resto o cron diário faz)
-const HORAS_ENTRE_RODADAS_AUTOMATICAS = 6;
-
-/** A empresa está com consulta faltando ou vencida e não teve rodada recente? */
-export async function precisaAtualizar(empresaId: string): Promise<boolean> {
-  const ultima = await db.consulta.findFirst({ where: { empresaId, tipo: "CNPJ_RECEITA" }, orderBy: { criadoEm: "desc" }, select: { criadoEm: true } });
-  if (ultima && ultima.criadoEm > new Date(Date.now() - HORAS_ENTRE_RODADAS_AUTOMATICAS * 3600e3)) return false;
-  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
-  if (!e.receitaAtualizadaEm || e.receitaAtualizadaEm < diasAtras(30)) return true;
-  if (provedorCredito() && (!e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) return true;
-  if (provedorCertidoes()) {
-    const ult = ultimasPorTipo(e.certidoes);
-    if (TIPOS_CERTIDAO.some((t) => !exigeGovBr(t.tipo, e.uf) && statusCertidao(ult.get(t.tipo)) !== "OK")) return true;
-  }
-  return false;
-}
