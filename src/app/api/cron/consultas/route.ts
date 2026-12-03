@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { TIPOS_CERTIDAO, exigeGovBr } from "@/lib/certidoes";
 import { atualizarReceita, consultarCreditoEmpresa, emitirCertidoes, type Passo } from "@/lib/consultas/servico";
 
 export const runtime = "nodejs";
@@ -31,11 +32,13 @@ export async function GET(req: Request) {
   if (autorizado) {
     // Empresas sem certidão válida para os próximos 15 dias, as mais urgentes primeiro
     const em15 = new Date(Date.now() + 15 * 864e5);
-    const todas = await db.empresa.findMany({ select: { id: true, certidoes: { select: { tipo: true, validade: true, situacao: true, emitidaEm: true } } } });
+    const todas = await db.empresa.findMany({ select: { id: true, uf: true, certidoes: { select: { tipo: true, validade: true, situacao: true, emitidaEm: true } } } });
     const precisam = todas.filter((e) => {
+      // Certidão de emissão manual obrigatória (estadual de MG) não ocupa vaga do robô
+      const automaticas = TIPOS_CERTIDAO.map((t) => t.tipo).filter((t) => !exigeGovBr(t, e.uf));
       const ult = new Map<string, (typeof e.certidoes)[number]>();
-      for (const c of [...e.certidoes].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!ult.has(c.tipo)) ult.set(c.tipo, c);
-      return ult.size < 5 || [...ult.values()].some((c) => c.situacao === "POSITIVA" || c.situacao === "ERRO" || (c.validade && c.validade < em15));
+      for (const c of [...e.certidoes].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!ult.has(c.tipo) && automaticas.includes(c.tipo)) ult.set(c.tipo, c);
+      return ult.size < automaticas.length || [...ult.values()].some((c) => c.situacao === "POSITIVA" || c.situacao === "ERRO" || (c.validade && c.validade < em15));
     }).slice(0, limite);
     for (const e of precisam) add(e.id, await emitirCertidoes(e.id, null));
 
