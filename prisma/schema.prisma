@@ -15,102 +15,102 @@ enum Perfil {
 }
 
 model Usuario {
-  id        String     @id @default(cuid())
+  id        String   @id @default(cuid())
   nome      String
-  email     String     @unique
+  email     String   @unique
   senhaHash String
-  perfil    Perfil     @default(SOCIO)
-  ativo     Boolean    @default(true)
-  socioId   String?    @unique
-  socio     Socio?     @relation(fields: [socioId], references: [id])
-  criadoEm  DateTime   @default(now())
+  perfil    Perfil   @default(SOCIO)
+  ativo     Boolean  @default(true)
+  socioId   String?  @unique
+  socio     Socio?   @relation(fields: [socioId], references: [id])
+  criadoEm  DateTime @default(now())
   consultas Consulta[]
 }
 
 model Empresa {
-  id                  String    @id @default(cuid())
-  cnpj                String    @unique
-  razaoSocial         String
-  nomeFantasia        String?
-  situacaoCadastral   String?
-  dataAbertura        DateTime?
-  naturezaJuridica    String?
-  porte               String?
-  regimeTributario    String? // Simples, Presumido, Real, MEI
-  capitalSocial       Decimal?  @db.Decimal(14, 2)
-  cnaePrincipal       String?
-  cnaesSecundarios    Json?
-  email               String?
-  telefone            String?
-  cep                 String?
-  logradouro          String?
-  numero              String?
-  complemento         String?
-  bairro              String?
-  municipio           String?
-  uf                  String?
-  inscricaoEstadual   String?
-  inscricaoMunicipal  String?
-  siteUrl             String?
-  instagram           String?
-  dadosReceita        Json?
+  id                String    @id @default(cuid())
+  cnpj              String    @unique
+  razaoSocial       String
+  nomeFantasia      String?
+  situacaoCadastral String?
+  dataAbertura      DateTime?
+  naturezaJuridica  String?
+  porte             String?
+  regimeTributario  String?   // Simples, Presumido, Real, MEI
+  capitalSocial     Decimal?  @db.Decimal(14, 2)
+  cnaePrincipal     String?
+  cnaesSecundarios  Json?
+  email             String?
+  telefone          String?
+  cep               String?
+  logradouro        String?
+  numero            String?
+  complemento       String?
+  bairro            String?
+  municipio         String?
+  uf                String?
+  inscricaoEstadual String?
+  inscricaoMunicipal String?
+  siteUrl           String?
+  instagram         String?
+  dadosReceita      Json?
   receitaAtualizadaEm DateTime?
   // Resultado resumido da última consulta de crédito do CNPJ (bureau)
-  situacaoCredito     String? // LIMPO | RESTRICAO | NAO_CONSULTADO
-  scoreCredito        Int?
+  situacaoCredito   String?   // LIMPO | RESTRICAO | NAO_CONSULTADO
+  scoreCredito      Int?
   creditoAtualizadoEm DateTime?
-  observacoes         String?
-  criadoEm            DateTime  @default(now())
-  atualizadoEm        DateTime  @updatedAt
+  observacoes       String?
+  criadoEm          DateTime  @default(now())
+  atualizadoEm      DateTime  @updatedAt
 
-  socios         EmpresaSocio[]
-  consultas      Consulta[]
-  certidoes      Certidao[]
-  contas         ContaFinanceira[]
-  cartoes        Cartao[]
-  emprestimos    Emprestimo[]
-  lancamentos    Lancamento[]
-  dominios       Dominio[]
+  socios       EmpresaSocio[]
+  consultas    Consulta[]
+  certidoes    Certidao[]
+  contas       ContaFinanceira[]
+  cartoes      Cartao[]
+  emprestimos  Emprestimo[]
+  lancamentos  Lancamento[]
+  dominios     Dominio[]
   instagramConta ContaInstagram?
-  postagens      Postagem[]
+  postagens    Postagem[]
 }
 
 model Socio {
-  id                    String    @id @default(cuid())
-  nome                  String
-  cpf                   String    @unique
-  rg                    String?
-  dataNascimento        DateTime?
-  estadoCivil           String?
-  profissao             String?
-  nomeMae               String?
-  email                 String?
-  telefone              String?
-  cep                   String?
-  logradouro            String?
-  numero                String?
-  complemento           String?
-  bairro                String?
-  municipio             String?
-  uf                    String?
-  rendaMensal           Decimal?  @db.Decimal(14, 2)
+  id              String    @id @default(cuid())
+  nome            String
+  cpf             String    @unique
+  rg              String?
+  dataNascimento  DateTime?
+  estadoCivil     String?
+  profissao       String?
+  nomeMae         String?
+  email           String?
+  telefone        String?
+  cep             String?
+  logradouro      String?
+  numero          String?
+  complemento     String?
+  bairro          String?
+  municipio       String?
+  uf              String?
+  rendaMensal     Decimal?  @db.Decimal(14, 2)
   // LGPD: consentimento para consulta de crédito
-  consentimentoConsulta Boolean   @default(false)
-  consentimentoEm       DateTime?
-  consentimentoTexto    String?
-  consentimentoOrigem   String? // LINK (o próprio sócio aceitou) | EQUIPE (termo assinado arquivado)
-  consentimentoIp       String?
-  consentimentoAgente   String? // navegador usado no aceite
+  consentimentoConsulta   Boolean   @default(false)
+  consentimentoEm         DateTime?
+  consentimentoTexto      String?
+  consentimentoOrigem     String?   // LINK (o próprio sócio aceitou) | EQUIPE (termo assinado arquivado)
+  consentimentoIp         String?
+  consentimentoAgente     String?   // navegador usado no aceite
   // Convite para o sócio autorizar pelo link: guardamos só o hash do código
-  conviteHash           String?   @unique
-  conviteExpira         DateTime?
+  conviteHash             String?   @unique
+  conviteExpira           DateTime?
   // Resultado resumido da última consulta de crédito
-  situacaoCredito       String? // LIMPO | RESTRICAO | NAO_CONSULTADO
-  scoreCredito          Int?
-  creditoAtualizadoEm   DateTime?
-  observacoes           String?
-  criadoEm              DateTime  @default(now())
-  atualizadoEm          DateTime  @updatedAt
+  situacaoCredito   String?   // LIMPO | RESTRICAO | NAO_CONSULTADO
+  scoreCredito      Int?
+  creditoAtualizadoEm DateTime?
+  observacoes     String?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
 
   empresas  EmpresaSocio[]
   consultas Consulta[]
@@ -118,14 +118,14 @@ model Socio {
 }
 
 model EmpresaSocio {
-  id           String    @id @default(cuid())
-  empresaId    String
-  socioId      String
-  qualificacao String? // Sócio-Administrador etc.
-  participacao Decimal?  @db.Decimal(5, 2) // %
-  dataEntrada  DateTime?
-  empresa      Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  socio        Socio     @relation(fields: [socioId], references: [id], onDelete: Cascade)
+  id            String   @id @default(cuid())
+  empresaId     String
+  socioId       String
+  qualificacao  String?  // Sócio-Administrador etc.
+  participacao  Decimal? @db.Decimal(5, 2) // %
+  dataEntrada   DateTime?
+  empresa       Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  socio         Socio    @relation(fields: [socioId], references: [id], onDelete: Cascade)
 
   @@unique([empresaId, socioId])
 }
@@ -143,21 +143,21 @@ enum TipoConsulta {
 
 // Toda consulta paga fica registrada (auditoria + custo)
 model Consulta {
-  id        String       @id @default(cuid())
-  tipo      TipoConsulta
-  provedor  String
-  documento String
-  sucesso   Boolean
-  custo     Decimal      @default(0) @db.Decimal(10, 2)
-  resposta  Json?
-  erro      String?
-  empresaId String?
-  socioId   String?
-  usuarioId String?
-  empresa   Empresa?     @relation(fields: [empresaId], references: [id], onDelete: SetNull)
-  socio     Socio?       @relation(fields: [socioId], references: [id], onDelete: SetNull)
-  usuario   Usuario?     @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
-  criadoEm  DateTime     @default(now())
+  id         String       @id @default(cuid())
+  tipo       TipoConsulta
+  provedor   String
+  documento  String
+  sucesso    Boolean
+  custo      Decimal      @default(0) @db.Decimal(10, 2)
+  resposta   Json?
+  erro       String?
+  empresaId  String?
+  socioId    String?
+  usuarioId  String?
+  empresa    Empresa?     @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  socio      Socio?       @relation(fields: [socioId], references: [id], onDelete: SetNull)
+  usuario    Usuario?     @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  criadoEm   DateTime     @default(now())
 }
 
 enum TipoCertidao {
@@ -184,8 +184,8 @@ model Certidao {
   validade   DateTime?
   codigo     String?
   arquivoUrl String?
-  provedor   String? // null = registrada à mão
-  mensagem   String? // texto devolvido pelo órgão (motivo da pendência)
+  provedor   String?          // null = registrada à mão
+  mensagem   String?          // texto devolvido pelo órgão (motivo da pendência)
   empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   arquivo    ArquivoCertidao?
   criadoEm   DateTime         @default(now())
@@ -197,7 +197,7 @@ model ArquivoCertidao {
   certidaoId String   @unique
   nome       String
   conteudo   Bytes
-  enviadoPor String? // nome de quem enviou
+  enviadoPor String?  // nome de quem enviou
   certidao   Certidao @relation(fields: [certidaoId], references: [id], onDelete: Cascade)
   criadoEm   DateTime @default(now())
 }
@@ -205,48 +205,48 @@ model ArquivoCertidao {
 // ---------- Financeiro (Fase 2) ----------
 
 model ContaFinanceira {
-  id           String       @id @default(cuid())
+  id           String   @id @default(cuid())
   empresaId    String
-  nome         String // ex.: Itaú PJ 1234
+  nome         String   // ex.: Itaú PJ 1234
   banco        String?
   agencia      String?
   numero       String?
-  saldoInicial Decimal      @default(0) @db.Decimal(14, 2)
-  ativa        Boolean      @default(true)
-  empresa      Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  saldoInicial Decimal  @default(0) @db.Decimal(14, 2)
+  ativa        Boolean  @default(true)
+  empresa      Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   lancamentos  Lancamento[]
-  criadoEm     DateTime     @default(now())
+  criadoEm     DateTime @default(now())
 }
 
 model Cartao {
-  id            String       @id @default(cuid())
+  id            String   @id @default(cuid())
   empresaId     String
   nome          String
   bandeira      String?
   banco         String?
   final         String?
-  limite        Decimal      @db.Decimal(14, 2)
+  limite        Decimal  @db.Decimal(14, 2)
   diaFechamento Int
   diaVencimento Int
-  ativo         Boolean      @default(true)
-  empresa       Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  ativo         Boolean  @default(true)
+  empresa       Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   lancamentos   Lancamento[]
-  criadoEm      DateTime     @default(now())
+  criadoEm      DateTime @default(now())
 }
 
 model Emprestimo {
-  id                 String   @id @default(cuid())
-  empresaId          String
-  instituicao        String
-  modalidade         String? // capital de giro, Pronampe, cheque especial...
-  valorContratado    Decimal  @db.Decimal(14, 2)
-  taxaMensal         Decimal? @db.Decimal(6, 3)
-  parcelas           Int
-  valorParcela       Decimal  @db.Decimal(14, 2)
+  id            String   @id @default(cuid())
+  empresaId     String
+  instituicao   String
+  modalidade    String?  // capital de giro, Pronampe, cheque especial...
+  valorContratado Decimal @db.Decimal(14, 2)
+  taxaMensal    Decimal? @db.Decimal(6, 3)
+  parcelas      Int
+  valorParcela  Decimal  @db.Decimal(14, 2)
   primeiroVencimento DateTime
-  parcelasPagas      Int      @default(0)
-  empresa            Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  criadoEm           DateTime @default(now())
+  parcelasPagas Int      @default(0)
+  empresa       Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  criadoEm      DateTime @default(now())
 }
 
 enum TipoLancamento {
@@ -255,30 +255,30 @@ enum TipoLancamento {
 }
 
 model Lancamento {
-  id         String           @id @default(cuid())
-  empresaId  String
-  tipo       TipoLancamento
-  descricao  String
-  categoria  String
-  valor      Decimal          @db.Decimal(14, 2)
-  data       DateTime
-  vencimento DateTime?
-  pago       Boolean          @default(true)
-  contaId    String?
-  cartaoId   String?
-  empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
-  conta      ContaFinanceira? @relation(fields: [contaId], references: [id], onDelete: SetNull)
-  cartao     Cartao?          @relation(fields: [cartaoId], references: [id], onDelete: SetNull)
-  criadoEm   DateTime         @default(now())
+  id          String         @id @default(cuid())
+  empresaId   String
+  tipo        TipoLancamento
+  descricao   String
+  categoria   String
+  valor       Decimal        @db.Decimal(14, 2)
+  data        DateTime
+  vencimento  DateTime?
+  pago        Boolean        @default(true)
+  contaId     String?
+  cartaoId    String?
+  empresa     Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  conta       ContaFinanceira? @relation(fields: [contaId], references: [id], onDelete: SetNull)
+  cartao      Cartao?        @relation(fields: [cartaoId], references: [id], onDelete: SetNull)
+  criadoEm    DateTime       @default(now())
 }
 
 // ---------- Presença digital ----------
 
 enum StatusDominio {
   DISPONIVEL
-  PEDIDO // compra solicitada, aguardando registro
-  REGISTRADO // domínio é nosso, ainda sem hospedagem
-  HOSPEDADO // site criado no Plano M
+  PEDIDO        // compra solicitada, aguardando registro
+  REGISTRADO    // domínio é nosso, ainda sem hospedagem
+  HOSPEDADO     // site criado no Plano M
 }
 
 model Dominio {
@@ -291,9 +291,9 @@ model Dominio {
   hospedadoEm  DateTime?
   pasta        String?
   observacao   String?
-  plano        String? // ECONOMICO | INTERMEDIARIO | PLENO (planos Mídia Certa)
+  plano        String?       // ECONOMICO | INTERMEDIARIO | PLENO (planos Mídia Certa)
   contratadoEm DateTime?
-  venceEm      DateTime? // renovação anual da hospedagem
+  venceEm      DateTime?     // renovação anual da hospedagem
   siteIA       Boolean       @default(false)
   criadoEm     DateTime      @default(now())
   empresa      Empresa       @relation(fields: [empresaId], references: [id], onDelete: Cascade)
@@ -325,14 +325,14 @@ model ImagemSite {
 }
 
 model ContaInstagram {
-  id            String    @id @default(cuid())
-  empresaId     String    @unique
+  id            String   @id @default(cuid())
+  empresaId     String   @unique
   igUserId      String
   usuario       String?
   tokenCifrado  String
   tokenExpiraEm DateTime?
-  conectadoEm   DateTime  @default(now())
-  empresa       Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  conectadoEm   DateTime @default(now())
+  empresa       Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 }
 
 enum StatusPostagem {
@@ -344,20 +344,20 @@ enum StatusPostagem {
 }
 
 model Postagem {
-  id           String         @id @default(cuid())
-  empresaId    String
-  tema         String?
-  legenda      String
-  imagem       Bytes?
-  imagemTipo   String?
-  imagemUrl    String?
-  agendadaPara DateTime?
-  status       StatusPostagem @default(RASCUNHO)
-  erro         String?
-  igMediaId    String?
-  publicadaEm  DateTime?
-  criadoEm     DateTime       @default(now())
-  empresa      Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  id            String         @id @default(cuid())
+  empresaId     String
+  tema          String?
+  legenda       String
+  imagem        Bytes?
+  imagemTipo    String?
+  imagemUrl     String?
+  agendadaPara  DateTime?
+  status        StatusPostagem @default(RASCUNHO)
+  erro          String?
+  igMediaId     String?
+  publicadaEm   DateTime?
+  criadoEm      DateTime       @default(now())
+  empresa       Empresa        @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@index([status, agendadaPara])
 }
