@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { atualizarTudo, prepararConsultas, precisaAtualizar } from "./servico";
+import { atualizarTudo } from "./servico";
 
 /**
  * Roda as consultas depois de responder ao navegador; a tela acompanha pelo "carregando" de cada item.
@@ -16,10 +16,4 @@ export function rodarEmSegundoPlano(empresaId: string, usuarioId: string | null,
     revalidatePath(`/empresas/${empresaId}`);
     revalidatePath("/");
   });
-}
-
-/** Página da empresa: ao abrir, consulta sozinho o que estiver faltando ou vencido. */
-export async function autoAtualizar(empresaId: string, usuarioId: string) {
-  if (!(await precisaAtualizar(empresaId))) return;
-  if (await prepararConsultas(empresaId)) rodarEmSegundoPlano(empresaId, usuarioId, false);
 }

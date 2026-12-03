@@ -13,9 +13,7 @@ import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/co
 import { BotaoConsultas } from "@/components/BotaoConsultas";
 import { AcompanharConsultas } from "@/components/AcompanharConsultas";
 import { Carregando } from "@/components/Carregando";
-import { autoAtualizar } from "@/lib/consultas/segundo-plano";
 import { emAndamento } from "@/lib/consultas/andamento";
-import { headers } from "next/headers";
 import { Pendencias } from "@/components/Pendencias";
 import { QuadroReceita } from "@/components/QuadroReceita";
 import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/lib/qsa";
@@ -26,10 +24,6 @@ export const maxDuration = 120;
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
-  // Abriu a empresa: consulta sozinho o que estiver faltando ou vencido (no máximo uma rodada a cada 6 h).
-  // Pré-carregamento de link não dispara consulta paga.
-  const prefetch = (await headers()).get("next-router-prefetch");
-  if (!prefetch && (await db.empresa.count({ where: { id } }))) await autoAtualizar(id, sessao.id);
   const e = await db.empresa.findUnique({
     where: { id },
     include: { socios: { include: { socio: true } }, consultas: { orderBy: { criadoEm: "desc" }, take: 10 }, certidoes: true },
