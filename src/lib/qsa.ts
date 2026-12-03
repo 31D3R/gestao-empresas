@@ -42,3 +42,20 @@ export async function vincularSociosDaReceita(empresaId: string, qsa: SocioQSA[]
   }
   return novos;
 }
+
+export interface ParticipacaoQSA { empresaId: string; razaoSocial: string; nome: string; qualificacao?: string }
+
+/**
+ * Procura o CPF no quadro societário (Receita) das empresas já cadastradas, pelos 6 dígitos do meio.
+ * Grátis: usa só o que já está gravado. Devolve cada empresa em que aparece e o nome que a Receita mostra.
+ */
+export async function procurarCPFnosQSA(cpf: string): Promise<ParticipacaoQSA[]> {
+  const meio = soDigitos(cpf).slice(3, 9);
+  const empresas = await db.empresa.findMany({ select: { id: true, razaoSocial: true, dadosReceita: true } });
+  const achados: ParticipacaoQSA[] = [];
+  for (const e of empresas) {
+    const qsa = ((e.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []).filter(ehPessoaFisica);
+    for (const q of qsa) if (meioCPF(q.documento) === meio) achados.push({ empresaId: e.id, razaoSocial: e.razaoSocial, nome: q.nome, qualificacao: q.qualificacao });
+  }
+  return achados;
+}

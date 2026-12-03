@@ -10,6 +10,8 @@ import { TEXTO_CONSENTIMENTO } from "@/lib/lgpd";
 import { DIAS_CONVITE, hashCodigo, novoCodigo } from "@/lib/convite";
 import { urlApp } from "@/lib/presenca/instagram";
 import { headers } from "next/headers";
+import { normalizarNome, procurarCPFnosQSA, vincularSociosDaReceita } from "@/lib/qsa";
+import type { SocioQSA } from "@/lib/consultas";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -40,6 +42,23 @@ function camposSocio(form: FormData) {
   };
 }
 
+/**
+ * Prévia do CPF digitado no cadastro de sócio (sem custo): confere os dígitos, avisa se já existe
+ * e procura o nome no quadro societário das empresas cadastradas.
+ */
+export async function previaCPF(cpfDigitado: string) {
+  await exigir(...EQUIPE);
+  const cpf = soDigitos(cpfDigitado);
+  if (!validarCPF(cpf)) return { erro: "CPF inválido. Confira os números." };
+  const existente = await db.socio.findUnique({ where: { cpf }, select: { id: true, nome: true } });
+  if (existente) return { existente };
+  const achados = await procurarCPFnosQSA(cpf);
+  const nomes = [...new Set(achados.map((a) => normalizarNome(a.nome)))];
+  // Dígitos do meio iguais com nomes diferentes: pode ser outra pessoa, então não preenche sozinho
+  if (nomes.length !== 1) return { achados, nome: null };
+  return { achados, nome: achados[0].nome };
+}
+
 export async function salvarSocio(id: string | null, _: unknown, form: FormData) {
   await exigir(...EQUIPE);
   const campos = camposSocio(form);
@@ -61,6 +80,16 @@ export async function salvarSocio(id: string | null, _: unknown, form: FormData)
         situacaoCredito: "NAO_CONSULTADO",
       },
     });
+    // Liga às empresas cujo quadro da Receita mostra este sócio (mesmo nome e dígitos do meio do CPF)
+    for (const a of await procurarCPFnosQSA(cpf)) {
+      const e = await db.empresa.findUnique({ where: { id: a.empresaId }, select: { dadosReceita: true } });
+      await vincularSociosDaReceita(a.empresaId, ((e?.dadosReceita as { qsa?: SocioQSA[] } | null)?.qsa ?? []));
+    }
+    // Pedido do Elder (03/12): ao cadastrar pelo CPF, já consulta o nome limpo
+    if (form.get("consultarAoCadastrar") === "on") {
+      const u = await exigir(...EQUIPE);
+      await consultarCreditoSocio(novo.id, u.id, true);
+    }
     redirect(`/socios/${novo.id}`);
   }
 
