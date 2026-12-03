@@ -6,6 +6,9 @@ import { exigir, EQUIPE } from "@/lib/auth";
 import { soDigitos, validarCPF } from "@/lib/documentos";
 import { consultarCreditoSocio } from "@/lib/consultas/servico";
 import { TEXTO_CONSENTIMENTO } from "@/lib/lgpd";
+import { DIAS_CONVITE, hashCodigo, novoCodigo } from "@/lib/convite";
+import { urlApp } from "@/lib/presenca/instagram";
+import { headers } from "next/headers";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -53,6 +56,7 @@ export async function salvarSocio(id: string | null, _: unknown, form: FormData)
         consentimentoConsulta: consentiu,
         consentimentoEm: consentiu ? new Date() : null,
         consentimentoTexto: consentiu ? TEXTO_CONSENTIMENTO : null,
+        consentimentoOrigem: consentiu ? "EQUIPE" : null,
         situacaoCredito: "NAO_CONSULTADO",
       },
     });
@@ -65,7 +69,7 @@ export async function salvarSocio(id: string | null, _: unknown, form: FormData)
     data: {
       ...campos,
       ...(consentiu && !atual.consentimentoConsulta
-        ? { consentimentoConsulta: true, consentimentoEm: new Date(), consentimentoTexto: TEXTO_CONSENTIMENTO }
+        ? { consentimentoConsulta: true, consentimentoEm: new Date(), consentimentoTexto: TEXTO_CONSENTIMENTO, consentimentoOrigem: "EQUIPE", consentimentoIp: null, consentimentoAgente: null }
         : {}),
       ...(!consentiu && atual.consentimentoConsulta ? { consentimentoConsulta: false } : {}),
     },
@@ -91,4 +95,39 @@ export async function excluirSocio(id: string) {
   ]);
   revalidatePath("/socios");
   redirect("/socios");
+}
+
+/** Gera o link para o próprio sócio autorizar a consulta (vale 7 dias, um uso). Gerar de novo invalida o anterior. */
+export async function gerarConvite(socioId: string) {
+  await exigir(...EQUIPE);
+  const codigo = novoCodigo();
+  await db.socio.update({
+    where: { id: socioId },
+    data: { conviteHash: hashCodigo(codigo), conviteExpira: new Date(Date.now() + DIAS_CONVITE * 864e5) },
+  });
+  revalidatePath(`/socios/${socioId}`);
+  return { url: `${urlApp()}/autorizar/${codigo}` };
+}
+
+/** Página pública: o sócio aceita o termo. Registra data, IP e navegador (prova do consentimento). */
+export async function aceitarConvite(codigo: string, _: unknown, form: FormData) {
+  if (form.get("aceito") !== "on") return { erro: "Marque a caixa para autorizar." };
+  const s = await db.socio.findUnique({ where: { conviteHash: hashCodigo(codigo) } });
+  if (!s || !s.conviteExpira || s.conviteExpira < new Date()) return { erro: "Link inválido ou vencido. Peça um novo à equipe." };
+  const h = await headers();
+  await db.socio.update({
+    where: { id: s.id },
+    data: {
+      consentimentoConsulta: true,
+      consentimentoEm: new Date(),
+      consentimentoTexto: TEXTO_CONSENTIMENTO,
+      consentimentoOrigem: "LINK",
+      consentimentoIp: (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || null,
+      consentimentoAgente: (h.get("user-agent") ?? "").slice(0, 300) || null,
+      conviteHash: null,
+      conviteExpira: null,
+    },
+  });
+  revalidatePath(`/socios/${s.id}`);
+  redirect("/autorizar/concluido");
 }

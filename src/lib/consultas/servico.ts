@@ -1,5 +1,6 @@
 import { Prisma, type TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
+import { vincularSociosDaReceita } from "@/lib/qsa";
 import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ } from "./tipos";
@@ -72,7 +73,8 @@ export async function atualizarReceita(empresaId: string, usuarioId: string | nu
   if (!r.ok || !r.dados) return { item: "Receita Federal", ok: false, msg: r.erro ?? "falhou", custo: 0 };
   const campos = camposDaReceita(r.dados);
   await db.empresa.update({ where: { id: empresaId }, data: { ...campos, regimeTributario: campos.regimeTributario ?? e.regimeTributario } });
-  return { item: "Receita Federal", ok: true, msg: `Situação: ${campos.situacaoCadastral ?? "—"}`, custo: 0 };
+  const vinculados = await vincularSociosDaReceita(empresaId, r.dados.qsa);
+  return { item: "Receita Federal", ok: true, msg: `Situação: ${campos.situacaoCadastral ?? "—"}${vinculados ? ` · ${vinculados} sócio(s) do quadro da Receita vinculado(s)` : ""}`, custo: 0 };
 }
 
 /** Emite as certidões que estão faltando, vencidas, com pendência ou vencendo. */
@@ -164,8 +166,9 @@ export async function consultarCreditoSocio(socioId: string, usuarioId: string |
 
 /** Tudo o que alimenta o painel de saúde, de uma vez. */
 export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
+  // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
+  const receita = await atualizarReceita(empresaId, usuarioId);
   const socios = await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } });
-  const receita = await atualizarReceita(empresaId, usuarioId); // primeiro: UF e município alimentam as certidões
   const [certidoes, credito, ...cpfs] = await Promise.all([
     emitirCertidoes(empresaId, usuarioId, forcar),
     consultarCreditoEmpresa(empresaId, usuarioId, forcar),

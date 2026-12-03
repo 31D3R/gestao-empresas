@@ -12,6 +12,8 @@ import { saudeEmpresa } from "@/lib/saude";
 import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/consultas";
 import { BotaoConsultas } from "@/components/BotaoConsultas";
 import { Pendencias } from "@/components/Pendencias";
+import { QuadroReceita } from "@/components/QuadroReceita";
+import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/lib/qsa";
 
 // Certidões podem levar dezenas de segundos em cada órgão
 export const maxDuration = 120;
@@ -106,12 +108,11 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
           <div className="flex gap-2"><div className="flex-1"><label className="label">Part. %</label><input name="participacao" className="input" /></div><button className="btn">Vincular</button></div>
         </form>
         <p className="text-xs text-slate-500">Não achou? <Link href="/socios/novo" className="underline">Cadastre o sócio</Link>.</p>
-        {qsa.length > 0 && (
-          <div className="rounded-lg bg-slate-50 p-3 text-sm">
-            <p className="mb-1 font-medium">Quadro societário na Receita</p>
-            <ul className="list-disc pl-5">{qsa.map((q, i) => <li key={i}>{q.nome} · {q.qualificacao}{q.dataEntrada ? ` · desde ${dataBR(q.dataEntrada)}` : ""}</li>)}</ul>
-          </div>
-        )}
+        <QuadroReceita empresaId={e.id} linhas={qsa.map((q, i) => ({
+          indice: i, nome: q.nome, qualificacao: q.qualificacao, cpfMascarado: meioCPF(q.documento) ? `***.${meioCPF(q.documento)!.slice(0, 3)}.${meioCPF(q.documento)!.slice(3)}-**` : undefined,
+          pf: ehPessoaFisica(q),
+          vinculado: e.socios.some(({ socio }) => normalizarNome(socio.nome) === normalizarNome(q.nome) && confereComReceita(socio.cpf, q.documento)),
+        }))} />
       </div>
 
       <div className="card">
