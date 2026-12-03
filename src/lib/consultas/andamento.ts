@@ -14,6 +14,17 @@ export async function marcar(empresaId: string, itens: ItemAndamento[]) {
   await db.consultaAndamento.createMany({ data: itens.map((item) => ({ empresaId, item })), skipDuplicates: true });
 }
 
+/**
+ * Reserva a empresa para uma rodada nova, de forma atômica: a linha RECEITA é única por empresa,
+ * então só um pedido consegue criá-la. Quem não consegue sabe que já tem rodada em andamento.
+ */
+export async function reservar(empresaId: string): Promise<boolean> {
+  // Linha velha (função que caiu) não segura a empresa
+  await db.consultaAndamento.deleteMany({ where: { empresaId, item: "RECEITA", iniciadoEm: { lte: recente() } } });
+  const { count } = await db.consultaAndamento.createMany({ data: [{ empresaId, item: "RECEITA" }], skipDuplicates: true });
+  return count === 1;
+}
+
 export async function concluir(empresaId: string, item: ItemAndamento) {
   await db.consultaAndamento.deleteMany({ where: { empresaId, item } });
 }

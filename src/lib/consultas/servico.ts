@@ -4,7 +4,7 @@ import { vincularSociosDaReceita } from "@/lib/qsa";
 import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
-import { concluir, emAndamento, limpar, marcar, type ItemAndamento } from "./andamento";
+import { concluir, emAndamento, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
 
 /**
  * Orquestra as consultas automáticas. Toda chamada a provedor gera um registro em Consulta
@@ -220,8 +220,10 @@ export async function atualizarTudo(empresaId: string, usuarioId: string | null,
  */
 export async function prepararConsultas(empresaId: string, forcar = false): Promise<boolean> {
   if ((await emAndamento(empresaId)).length) return false;
+  // Dois pedidos ao mesmo tempo: só um passa daqui (evita consulta paga em dobro)
+  if (!(await reservar(empresaId))) return false;
   const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
-  const itens: ItemAndamento[] = ["RECEITA"];
+  const itens: ItemAndamento[] = [];
   if (provedorCredito() && (forcar || !e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) itens.push("CREDITO");
   if (provedorCertidoes()) {
     const ult = ultimasPorTipo(e.certidoes);
