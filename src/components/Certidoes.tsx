@@ -24,13 +24,12 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           const c = ultimas.get(t.tipo);
           const st = ESTILO_STATUS[statusCertidao(c)];
           const link = linkEmissao(t.tipo, uf, municipio);
+          // MG estadual: só sai com gov.br, então o quadro guia a emissão manual
+          const manual = exigeGovBr(t.tipo, uf ?? null) && statusCertidao(c) !== "OK";
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
               {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
-              {exigeGovBr(t.tipo, uf ?? null) && statusCertidao(c) !== "OK" && (
-                <p className="mt-1 text-xs text-slate-600">Em MG esta certidão pede login gov.br (prata ou ouro) com o CNPJ vinculado à sua conta, então não sai automática. Clique em &quot;emitir no site oficial&quot; (o CNPJ já vai copiado), entre com o gov.br, baixe o PDF e use &quot;enviar PDF&quot;: o sistema lê situação e validade sozinho.</p>
-              )}
               {!carregando.includes(t.tipo) && !exigeGovBr(t.tipo, uf ?? null) && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
                 <p className="mt-1 text-xs text-amber-800">Tentativa automática em {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
               )}
@@ -38,8 +37,24 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
               {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
-              {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} />}
-              <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} />
+              {manual ? (
+                <>
+                  {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} destaque />}
+                  <ol className="mt-2 list-decimal space-y-0.5 pl-4 text-xs text-slate-700">
+                    <li>Clique no botão acima: o site oficial abre e o CNPJ já fica copiado.</li>
+                    <li>Entre com o gov.br (nível prata ou ouro) da pessoa que tem o CNPJ vinculado.</li>
+                    <li>Cole o CNPJ e emita a certidão.</li>
+                    <li>Baixe o PDF.</li>
+                    <li>Volte aqui e clique em &quot;Enviar o PDF baixado&quot;: o sistema lê situação e validade sozinho.</li>
+                  </ol>
+                  <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} destaque />
+                </>
+              ) : (
+                <>
+                  {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} />}
+                  <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} />
+                </>
+              )}
             </div>
           );
         })}

@@ -43,12 +43,10 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   const naReceita = carregando.includes("RECEITA");
   // Enquanto a Receita não volta, cada campo dela mostra "carregando" no lugar do valor
   const r = (v: React.ReactNode) => (naReceita ? <Carregando /> : v);
-  const cpfCarregando = (socioId: string) => carregando.includes(`CPF:${socioId}`);
   const saudeCarregando = [
     naReceita && "CNPJ ativo na Receita",
     carregando.some((i) => ["FEDERAL", "FGTS", "TRABALHISTA", "ESTADUAL", "MUNICIPAL"].includes(i)) && "Certidões negativas em dia",
     carregando.includes("CREDITO") && "CNPJ sem negativação ou protesto",
-    carregando.some((i) => i.startsWith("CPF:")) && "Sócios com nome limpo",
   ].filter((x): x is string => !!x);
   // Última tentativa de cada item: se falhou depois do último sucesso, mostra o motivo no quadro
   const tentativas = await db.consulta.findMany({
@@ -125,7 +123,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                 <td>{formatarCPF(socio.cpf)}</td>
                 <td>{qualificacao ?? "—"}</td>
                 <td>{participacao ? `${participacao}%` : "—"}</td>
-                <td>{cpfCarregando(socio.id) ? <Carregando /> : <SituacaoCredito s={socio.situacaoCredito} />}</td>
+                <td><SituacaoCredito s={socio.situacaoCredito} /></td>
                 <td><form action={desvincularSocio.bind(null, e.id, socio.id)}><button className="text-xs text-red-600">remover</button></form></td>
               </tr>
             ))}

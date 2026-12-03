@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { atualizarReceita, consultarCreditoEmpresa, consultarCreditoSocio, emitirCertidoes, type Passo } from "@/lib/consultas/servico";
+import { atualizarReceita, consultarCreditoEmpresa, emitirCertidoes, type Passo } from "@/lib/consultas/servico";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,11 +40,9 @@ export async function GET(req: Request) {
     for (const e of precisam) add(e.id, await emitirCertidoes(e.id, null));
 
     if (process.env.CONSULTA_CREDITO_AUTOMATICA === "sim") {
-      const empresas = await db.empresa.findMany({ take: limite, orderBy: { creditoAtualizadoEm: { sort: "asc", nulls: "first" } }, select: { id: true, socios: { select: { socioId: true } } } });
-      for (const e of empresas) {
-        add(e.id, await consultarCreditoEmpresa(e.id, null));
-        for (const s of e.socios) add(e.id, await consultarCreditoSocio(s.socioId, null));
-      }
+      // Só o CNPJ: o CPF de cada sócio é consultado na página do sócio
+      const empresas = await db.empresa.findMany({ take: limite, orderBy: { creditoAtualizadoEm: { sort: "asc", nulls: "first" } }, select: { id: true } });
+      for (const e of empresas) add(e.id, await consultarCreditoEmpresa(e.id, null));
     }
   }
   // Só números na resposta: a URL é pública e o detalhe (nomes, pendências) fica na tela de Consultas

@@ -1,10 +1,7 @@
 import { db } from "@/lib/db";
 
 /** Itens que a tela acompanha com "carregando". */
-export type ItemAndamento = "RECEITA" | "CREDITO" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL" | `CPF:${string}`;
-
-/** Item do CPF de um sócio (a coluna "Nome limpo" mostra carregando nessa linha). */
-export const itemCPF = (socioId: string): ItemAndamento => `CPF:${socioId}`;
+export type ItemAndamento = "RECEITA" | "CREDITO" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL";
 
 // Passou disso, a função provavelmente caiu (limite da Vercel é 5 min): a tela para de esperar
 const VALIDADE_MS = 6 * 60 * 1000;
@@ -45,10 +42,4 @@ export async function emAndamento(empresaId: string): Promise<ItemAndamento[]> {
 export async function todosEmAndamento(): Promise<{ empresaId: string; item: ItemAndamento }[]> {
   const l = await db.consultaAndamento.findMany({ where: { iniciadoEm: { gt: recente() } }, select: { empresaId: true, item: true } });
   return l.map((x) => ({ empresaId: x.empresaId, item: x.item as ItemAndamento }));
-}
-
-/** O CPF deste sócio está sendo consultado agora (por qualquer empresa)? Devolve a lista para a tela comparar. */
-export async function cpfEmAndamento(socioId: string): Promise<string[]> {
-  const n = await db.consultaAndamento.count({ where: { item: itemCPF(socioId), iniciadoEm: { gt: recente() } } });
-  return n ? [itemCPF(socioId)] : [];
 }

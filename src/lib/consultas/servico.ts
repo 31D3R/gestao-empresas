@@ -4,7 +4,7 @@ import { vincularSociosDaReceita } from "@/lib/qsa";
 import { TIPOS_CERTIDAO, exigeGovBr, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
-import { concluir, emAndamento, itemCPF, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
+import { concluir, emAndamento, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
 
 /**
  * Orquestra as consultas automáticas. Toda chamada a provedor gera um registro em Consulta
@@ -206,30 +206,13 @@ export async function consultarCreditoSocio(socioId: string, usuarioId: string |
 export async function atualizarTudo(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
   try {
     // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
-    let rec: Passo;
-    let socios: string[];
-    try {
-      rec = await receita(empresaId, usuarioId);
-      // A Receita pode ter vinculado sócios novos: marca agora os CPFs que vão ser consultados.
-      // Marca antes de soltar a RECEITA para a empresa não ficar livre para outra rodada no meio.
-      socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-      await marcar(empresaId, (await sociosParaConsultar(socios, forcar)).map(itemCPF));
-    } finally {
-      await concluir(empresaId, "RECEITA");
-    }
-    const cpf = async (socioId: string) => {
-      try {
-        return await consultarCreditoSocio(socioId, usuarioId, forcar);
-      } finally {
-        await concluir(empresaId, itemCPF(socioId));
-      }
-    };
-    const [certidoes, credito, ...cpfs] = await Promise.all([
+    // Só a empresa: o CPF de cada sócio é consultado na página do sócio
+    const rec = await atualizarReceita(empresaId, usuarioId);
+    const [certidoes, credito] = await Promise.all([
       emitirCertidoes(empresaId, usuarioId, forcar),
       consultarCreditoEmpresa(empresaId, usuarioId, forcar),
-      ...socios.map(cpf),
     ]);
-    return [rec, ...certidoes, credito, ...cpfs];
+    return [rec, ...certidoes, credito];
   } finally {
     // Nada fica "carregando" para sempre, mesmo se algo der erro no meio
     await limpar(empresaId);
@@ -251,21 +234,10 @@ export async function prepararConsultas(empresaId: string, forcar = false): Prom
     const ult = ultimasPorTipo(e.certidoes);
     for (const t of TIPOS_CERTIDAO) if (!exigeGovBr(t.tipo, e.uf) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK")) itens.push(t.tipo as ItemAndamento);
   }
-  const socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-  itens.push(...(await sociosParaConsultar(socios, forcar)).map(itemCPF));
   await marcar(empresaId, itens);
   return true;
 }
 
-/** Sócios cujo CPF vai mesmo ser consultado: tem autorização LGPD e a consulta venceu (ou forçada). */
-async function sociosParaConsultar(ids: string[], forcar: boolean): Promise<string[]> {
-  if (!ids.length || !provedorCredito()) return [];
-  const l = await db.socio.findMany({
-    where: { id: { in: ids }, ...(forcar ? {} : { OR: [{ creditoAtualizadoEm: null }, { creditoAtualizadoEm: { lt: diasAtras(DIAS_CREDITO) } }] }) },
-    select: { id: true },
-  });
-  return l.map((s) => s.id);
-}
 
 // Rodada automática ao abrir a empresa: no máximo uma a cada 6 horas (o resto o cron diário faz)
 const HORAS_ENTRE_RODADAS_AUTOMATICAS = 6;
@@ -281,6 +253,5 @@ export async function precisaAtualizar(empresaId: string): Promise<boolean> {
     const ult = ultimasPorTipo(e.certidoes);
     if (TIPOS_CERTIDAO.some((t) => !exigeGovBr(t.tipo, e.uf) && statusCertidao(ult.get(t.tipo)) !== "OK")) return true;
   }
-  const socios = (await db.empresaSocio.findMany({ where: { empresaId }, select: { socioId: true } })).map((s) => s.socioId);
-  return (await sociosParaConsultar(socios, false)).length > 0;
+  return false;
 }
