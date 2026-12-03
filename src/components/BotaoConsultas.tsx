@@ -2,7 +2,6 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { iniciarConsultas } from "@/app/actions/empresas";
-import { Carregando } from "./Carregando";
 
 /**
  * Começa as consultas e responde na hora. Cada item mostra "carregando" até o órgão responder,
@@ -31,23 +30,21 @@ export function BotaoConsultas({ empresaId, provedores, emAndamento }: { empresa
               <input type="checkbox" checked={forcar} onChange={(e) => setForcar(e.target.checked)} /> consultar de novo mesmo se recente
             </label>
           )}
-          {ocupado ? (
-            <Carregando texto="consultando" />
-          ) : (
-            <button
-              className="btn"
-              onClick={() =>
-                iniciar(async () => {
-                  if (forcar && !confirm("Todas as consultas serão feitas de novo e cobradas pelo fornecedor. Continuar?")) return;
-                  const r = await iniciarConsultas(empresaId, forcar);
-                  setAviso(r.iniciou ? null : "Já tem uma consulta em andamento para esta empresa.");
-                  router.refresh();
-                })
-              }
-            >
-              Atualizar consultas
-            </button>
-          )}
+          <button
+            className="btn"
+            disabled={ocupado}
+            title={emAndamento ? "Aguarde: os itens com \"carregando\" ainda estão sendo consultados" : undefined}
+            onClick={() =>
+              iniciar(async () => {
+                if (forcar && !confirm("Todas as consultas serão feitas de novo e cobradas pelo fornecedor. Continuar?")) return;
+                const r = await iniciarConsultas(empresaId, forcar);
+                setAviso(r.iniciou ? null : "Já tem uma consulta em andamento para esta empresa.");
+                router.refresh();
+              })
+            }
+          >
+            Atualizar consultas
+          </button>
         </div>
       </div>
       {aviso && <p className="text-xs text-amber-800">{aviso}</p>}

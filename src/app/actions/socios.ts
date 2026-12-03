@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { removerVinculo, salvarVinculo } from "@/lib/vinculos";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { soDigitos, validarCPF } from "@/lib/documentos";
 import { consultarCreditoSocio } from "@/lib/consultas/servico";
@@ -130,4 +131,15 @@ export async function aceitarConvite(codigo: string, _: unknown, form: FormData)
   });
   revalidatePath(`/socios/${s.id}`);
   redirect("/autorizar/concluido");
+}
+
+/** Página do sócio: "Vincular empresa" (mesmo vínculo que a empresa faz com o sócio). */
+export async function vincularEmpresa(socioId: string, form: FormData) {
+  await exigir(...EQUIPE);
+  await salvarVinculo(String(form.get("empresaId") || ""), socioId, form);
+}
+
+export async function desvincularEmpresa(socioId: string, empresaId: string) {
+  await exigir(...EQUIPE);
+  await removerVinculo(empresaId, socioId);
 }

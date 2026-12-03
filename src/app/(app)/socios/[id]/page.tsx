@@ -8,7 +8,7 @@ import { BotaoCredito } from "@/components/BotaoCredito";
 import { Pendencias } from "@/components/Pendencias";
 import { BotaoConvite } from "@/components/BotaoConvite";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
-import { excluirSocio } from "@/app/actions/socios";
+import { desvincularEmpresa, excluirSocio, vincularEmpresa } from "@/app/actions/socios";
 import type { ResultadoCredito } from "@/lib/consultas";
 
 export default async function Socio({ params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +22,7 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
     },
   });
   if (!s) notFound();
+  const todasEmpresas = await db.empresa.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true } });
   const ultima = s.consultas.find((c) => c.sucesso)?.resposta as ResultadoCredito | undefined;
   const dados = JSON.parse(JSON.stringify({
     ...s,
@@ -71,14 +72,35 @@ export default async function Socio({ params }: { params: Promise<{ id: string }
         </div>
       </div>
 
-      <div className="card">
-        <h2 className="mb-2 font-semibold">Empresas</h2>
-        <ul className="text-sm">
-          {s.empresas.map((v) => (
-            <li key={v.id}><Link className="text-teal-800 hover:underline" href={`/empresas/${v.empresaId}`}>{v.empresa.nomeFantasia || v.empresa.razaoSocial}</Link> · {formatarCNPJ(v.empresa.cnpj)} · {v.qualificacao ?? "sócio"}{v.participacao ? ` · ${v.participacao}%` : ""}</li>
-          ))}
-          {!s.empresas.length && <li className="text-slate-500">Nenhuma empresa vinculada.</li>}
-        </ul>
+      <div className="card space-y-4">
+        <h2 className="font-semibold">Empresas</h2>
+        <table className="tabela">
+          <thead><tr><th>Empresa</th><th>CNPJ</th><th>Qualificação</th><th>Part.</th><th></th></tr></thead>
+          <tbody>
+            {s.empresas.map((v) => (
+              <tr key={v.id}>
+                <td><Link className="text-teal-800 hover:underline" href={`/empresas/${v.empresaId}`}>{v.empresa.nomeFantasia || v.empresa.razaoSocial}</Link></td>
+                <td>{formatarCNPJ(v.empresa.cnpj)}</td>
+                <td>{v.qualificacao ?? "—"}</td>
+                <td>{v.participacao ? `${v.participacao}%` : "—"}</td>
+                <td><form action={desvincularEmpresa.bind(null, s.id, v.empresaId)}><button className="text-xs text-red-600">remover</button></form></td>
+              </tr>
+            ))}
+            {!s.empresas.length && <tr><td colSpan={5} className="text-slate-500">Nenhuma empresa vinculada.</td></tr>}
+          </tbody>
+        </table>
+        <form action={vincularEmpresa.bind(null, s.id)} className="grid gap-2 sm:grid-cols-4 sm:items-end">
+          <div className="sm:col-span-2">
+            <label className="label">Vincular empresa</label>
+            <select name="empresaId" className="input" required defaultValue="">
+              <option value="" disabled>Selecione...</option>
+              {todasEmpresas.map((e) => <option key={e.id} value={e.id}>{e.nomeFantasia || e.razaoSocial} ({formatarCNPJ(e.cnpj)})</option>)}
+            </select>
+          </div>
+          <div><label className="label">Qualificação</label><input name="qualificacao" className="input" placeholder="Sócio-Administrador" /></div>
+          <div className="flex gap-2"><div className="flex-1"><label className="label">Part. %</label><input name="participacao" className="input" /></div><button className="btn">Vincular</button></div>
+        </form>
+        <p className="text-xs text-slate-500">Não achou? <Link href="/empresas" className="underline">Cadastre a empresa pelo CNPJ</Link>.</p>
       </div>
     </div>
   );

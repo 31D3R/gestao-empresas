@@ -4,6 +4,7 @@ import type { ProvedorCNPJ, ProvedorCredito, ResultadoConsulta, ResultadoCredito
 export const mockCNPJ: ProvedorCNPJ = {
   nome: "mock",
   async consultarCNPJ(cnpj) {
+    await esperar();
     return {
       ok: true,
       provedor: "mock",
@@ -35,10 +36,14 @@ export const mockCNPJ: ProvedorCNPJ = {
   },
 };
 
-async function creditoFalso(doc: string): Promise<ResultadoConsulta<ResultadoCredito>> {
-  // Só para teste local da tela de "carregando": simula a demora do bureau
+// Só para teste local da tela de "carregando": simula a demora da Receita e do bureau
+async function esperar() {
   const atraso = Number(process.env.MOCK_ATRASO_MS ?? 0);
   if (atraso > 0) await new Promise((r) => setTimeout(r, atraso));
+}
+
+async function creditoFalso(doc: string): Promise<ResultadoConsulta<ResultadoCredito>> {
+  await esperar();
   const restricao = doc.endsWith("0");
   return {
     ok: true,

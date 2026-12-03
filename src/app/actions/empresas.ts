@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { removerVinculo, salvarVinculo } from "@/lib/vinculos";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { soDigitos, validarCNPJ, validarCPF } from "@/lib/documentos";
 import { confereComReceita, normalizarNome } from "@/lib/qsa";
@@ -81,21 +81,12 @@ export async function salvarEmpresa(id: string, _: unknown, form: FormData) {
 
 export async function vincularSocio(empresaId: string, form: FormData) {
   await exigir(...EQUIPE);
-  const socioId = String(form.get("socioId") || "");
-  if (!socioId) return;
-  const part = txt(form, "participacao");
-  await db.empresaSocio.upsert({
-    where: { empresaId_socioId: { empresaId, socioId } },
-    update: { qualificacao: txt(form, "qualificacao"), participacao: part ? Number(part.replace(",", ".")) : null },
-    create: { empresaId, socioId, qualificacao: txt(form, "qualificacao"), participacao: part ? Number(part.replace(",", ".")) : null },
-  });
-  revalidatePath(`/empresas/${empresaId}`);
+  await salvarVinculo(empresaId, String(form.get("socioId") || ""), form);
 }
 
 export async function desvincularSocio(empresaId: string, socioId: string) {
   await exigir(...EQUIPE);
-  await db.empresaSocio.delete({ where: { empresaId_socioId: { empresaId, socioId } } });
-  revalidatePath(`/empresas/${empresaId}`);
+  await removerVinculo(empresaId, socioId);
 }
 
 /** Exclui a empresa e tudo ligado a ela (financeiro, certidões, vínculos). Só administrador. */
