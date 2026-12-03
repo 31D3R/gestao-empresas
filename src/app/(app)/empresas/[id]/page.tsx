@@ -23,7 +23,7 @@ import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/li
 // Certidões podem levar dezenas de segundos em cada órgão
 export const maxDuration = 120;
 
-export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
+export default async function Empresa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ consultando?: string }> }) {
   const sessao = await exigir(...EQUIPE);
   const { id } = await params;
   // Abriu a empresa: consulta sozinho o que estiver faltando ou vencido (no máximo uma rodada a cada 6 h).
