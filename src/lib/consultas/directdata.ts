@@ -27,9 +27,15 @@ async function chamar(api: string, param: "CPF" | "CNPJ", doc: string): Promise<
   if (!token) throw new Error("DIRECTD_TOKEN não configurado na Vercel.");
   const url = `${BASE}/${api}?${param}=${doc}&TOKEN=${encodeURIComponent(token)}`;
   const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000), headers: { Accept: "application/json" } });
-  const j = (await r.json().catch(() => null)) as Json | null;
-  if (!r.ok || !j) throw new Error(`${api}: HTTP ${r.status}`);
-  const meta = (j.metaDados ?? {}) as Json;
+  const texto = await r.text().catch(() => "");
+  let j: Json | null = null;
+  try { j = JSON.parse(texto) as Json; } catch { /* resposta não é JSON */ }
+  const meta = ((j?.metaDados ?? {}) as Json);
+  // Mostra o motivo que a Direct Data devolve (saldo, token, API não habilitada...), nunca a URL com o token
+  if (!r.ok || !j) {
+    const motivo = str(meta.mensagem) ?? str(j?.message) ?? str(j?.mensagem) ?? texto.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160).split(token).join("***");
+    throw new Error(`${api}: HTTP ${r.status}${motivo ? ` (${motivo})` : ""}`);
+  }
   // Sem "retorno" a consulta falhou; o motivo vem em metaDados.mensagem
   if (!j.retorno) throw new Error(`${api}: ${str(meta.mensagem) ?? str(meta.resultado) ?? "sem retorno"}`);
   return j;
