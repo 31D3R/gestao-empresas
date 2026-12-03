@@ -12,7 +12,7 @@ export const TIPOS_CERTIDAO: { tipo: TipoCertidao; nome: string; link?: string }
 /** Sites estaduais que emitem a certidão pela internet. Os demais ficam sem link até alguém precisar. */
 const SITE_ESTADUAL: Record<string, string> = {
   // Botão "Solicitar serviço" da página oficial (mg.gov.br): entra com gov.br prata/ouro
-  MG: "https://cidadao.mg.gov.br/#/egov/dashboard?codRecurso=IMPOSTOS013",
+  MG: "https://cdt.fazenda.mg.gov.br/",
 };
 
 /** Link de emissão no site oficial para este tipo, considerando a UF da empresa. */

@@ -41,7 +41,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
                 <>
                   {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} destaque />}
                   <ol className="mt-2 list-decimal space-y-0.5 pl-4 text-xs text-slate-700">
-                    <li>Clique no botão acima: o site oficial abre e o CNPJ já fica copiado.</li>
+                    <li>Clique no botão acima: abre o site da Fazenda de MG (cdt.fazenda.mg.gov.br) e o CNPJ já fica copiado.</li>
                     <li>Entre com o gov.br (nível prata ou ouro) da pessoa que tem o CNPJ vinculado.</li>
                     <li>Cole o CNPJ e emita a certidão.</li>
                     <li>Baixe o PDF.</li>
