@@ -15,7 +15,8 @@ import type { DadosCNPJ } from "./tipos";
  *  - Receita: grátis, sempre atualiza quando pedido
  */
 const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
-const DIAS_FALHA = 7;
+// Falha costuma ser instabilidade do órgão: tenta de novo no dia seguinte (o cron faz isso sozinho)
+const DIAS_FALHA = 1;
 const TEXTO_SITUACAO = {
   NEGATIVA: "em dia",
   POSITIVA_COM_EFEITO_NEGATIVA: "em dia (positiva com efeito de negativa)",
@@ -86,7 +87,7 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
   for (const f of falhas.filter((f, i) => falhas.findIndex((g) => g.tipo === f.tipo) === i)) {
     const t = TIPOS_CERTIDAO.find((x) => `CERTIDAO_${x.tipo}` === f.tipo)!;
     if (statusCertidao(ult.get(t.tipo)) !== "OK")
-      passos.push({ item: t.nome, ok: false, msg: `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática em até ${DIAS_FALHA} dias, ou marque "consultar de novo".`, custo: 0 });
+      passos.push({ item: t.nome, ok: false, msg: `Falhou em ${f.criadoEm.toLocaleDateString("pt-BR")} (${f.erro}). Nova tentativa automática amanhã, ou marque "consultar de novo".`, custo: 0 });
   }
   const pular = new Set(falhas.map((f) => f.tipo));
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
