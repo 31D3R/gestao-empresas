@@ -34,7 +34,8 @@ export function sugerirUsuarios(e: EmpresaBase): string[] {
 
 /** Bio com até 150 caracteres, sem clichês. */
 export function sugerirBio(e: EmpresaBase): string {
-  const atividade = e.cnaePrincipal?.replace(/^[\d.\-/ ]+/, "").trim();
+  const cnae = e.cnaePrincipal?.replace(/^[\d.\-/ ]+/, "").trim();
+  const atividade = cnae && !/n[ãa]o especificad|outr[oa]s/i.test(cnae) && cnae.length <= 60 ? cnae : null;
   const linhas = [
     atividade ? atividade.charAt(0).toUpperCase() + atividade.slice(1).toLowerCase() : null,
     e.municipio ? `${e.municipio}${e.uf ? `/${e.uf}` : ""}` : null,
@@ -45,9 +46,20 @@ export function sugerirBio(e: EmpresaBase): string {
   return bio;
 }
 
+/** Nome fantasia, ou razão social sem LTDA/ME/EPP e com iniciais maiúsculas. */
+function nomeExibicao(e: EmpresaBase) {
+  if (e.nomeFantasia) return e.nomeFantasia;
+  return e.razaoSocial
+    .replace(/\s+(ltda|me|epp|eireli|s\/?a|unipessoal)\.?$/gi, "")
+    .replace(/\s+(ltda|me|epp|eireli|s\/?a|unipessoal)\.?$/gi, "")
+    .toLowerCase()
+    .replace(/(^|\s)(\p{L})/gu, (_m, a, b) => a + b.toUpperCase())
+    .replace(/\s(De|Da|Do|Das|Dos|E)\s/g, (m) => m.toLowerCase());
+}
+
 export function dadosNovoInstagram(e: EmpresaBase) {
   return {
-    nome: (e.nomeFantasia || e.razaoSocial).slice(0, 30),
+    nome: nomeExibicao(e).slice(0, 30),
     usuarios: sugerirUsuarios(e),
     bio: sugerirBio(e),
     link: e.siteUrl,
