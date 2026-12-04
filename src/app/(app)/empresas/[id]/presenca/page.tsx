@@ -11,6 +11,8 @@ import { iaConfigurada } from "@/lib/presenca/ia";
 import { urlImagemPost } from "@/lib/presenca/fila";
 import { renovar, trocarPlano, marcarRegistrado, vincularExistente, removerDominio, apagarCaixa, iniciarInstagram, desconectarInstagram, salvarPostagem, agendarTodos, publicarAgora, excluirPostagem } from "@/app/actions/presenca";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
+import { Copiar } from "@/components/Copiar";
+import { dadosNovoInstagram } from "@/lib/presenca/novo-instagram";
 import { BuscaDominio, BotaoHospedar, NovaCaixa, GerarPosts, NovoPost, Contratar, PedidoSite, BotaoPublicarSite } from "@/components/Presenca";
 import { PLANOS, PRECO_DOMINIO_BR, PRECO_SITE_IA, plano, espacoTexto } from "@/lib/presenca/planos";
 
@@ -199,6 +201,31 @@ export default async function Presenca({ params, searchParams }: { params: Promi
             <p className="text-xs text-slate-500">A conta precisa ser Profissional (Empresa ou Criador). URL de retorno cadastrada no app da Meta: <code>{urlRetorno()}</code></p>
           </form>
         )}
+        {!e.instagramConta && (() => {
+          const n = dadosNovoInstagram(e);
+          return (
+            <details className="rounded-lg border border-slate-200 p-3">
+              <summary className="cursor-pointer text-sm text-teal-800">A empresa ainda não tem Instagram? Dados prontos para criar</summary>
+              <div className="mt-3 space-y-3">
+                <p className="text-xs text-slate-600">O Instagram não permite que sistemas criem contas novas, só que conectem contas que já existem. Crie a conta no app do Instagram com os dados abaixo e depois volte aqui e clique em Conectar Instagram.</p>
+                <div className="space-y-2">
+                  <Copiar rotulo="Nome" texto={n.nome} />
+                  {n.usuarios.map((u, i) => <Copiar key={u} rotulo={i === 0 ? "@ sugeridos" : ""} texto={u} />)}
+                  {n.bio && <Copiar rotulo="Bio" texto={n.bio} />}
+                  {n.link && <Copiar rotulo="Link" texto={n.link} />}
+                  {n.email && <Copiar rotulo="E-mail" texto={n.email} />}
+                </div>
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+                  <li>No app do Instagram, toque em Criar nova conta. Use um e-mail da empresa (o ideal é um e-mail do próprio domínio, criado acima).</li>
+                  <li>Escolha um dos @ sugeridos. Se estiver em uso, o Instagram mostra outra opção.</li>
+                  <li>Em Editar perfil, cole nome, bio e link. Use o logo da empresa como foto.</li>
+                  <li>Em Configurações, Tipo de conta e ferramentas, mude para Conta profissional e escolha Empresa.</li>
+                  <li>Antes de conectar, a conta precisa ser adicionada como testadora no app da Meta e aceitar o convite em Configurações, Apps e sites.</li>
+                </ol>
+              </div>
+            </details>
+          );
+        })()}
       </div>
 
       {/* POSTAGENS */}
