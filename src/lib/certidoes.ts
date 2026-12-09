@@ -65,6 +65,9 @@ export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date }
 export const exigeGovBr = (tipo: string, uf: string | null) => tipo === "ESTADUAL" && uf?.trim().toUpperCase() === "MG";
 /** O fornecedor respondeu que o site do órgão exige login gov.br ou certificado: emissão tem que ser manual. */
 export const erroPedeLogin = (erro?: string | null) => /login_cpf|login_senha|pkcs12|gov\.br|certificado/i.test(erro ?? "");
+/** Erro que não se resolve sozinho: falta login/certificado/parâmetro ou o órgão não é atendido. Repetir só gasta. */
+export const falhaPermanente = (erro?: string | null) =>
+  /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic|n[aã]o est[aá] dispon[ií]vel uma consulta|par[aâ]metro\(s\) inv[aá]lido/i.test(erro ?? "");
 
 /**
  * Traduz a resposta do fornecedor quando a certidão não saiu: o que aconteceu e o que fazer,
@@ -77,7 +80,7 @@ export function explicarFalha(tipo: string, erro?: string | null): MotivoFalha {
     return {
       rotulo: "Site do órgão fora do ar", cls: "bg-slate-200 text-slate-700",
       oQue: "O site do governo não respondeu na hora da consulta. Não é problema da empresa.",
-      fazer: "Clique em \"Atualizar consultas\" mais tarde, ou emita agora no site oficial e envie o PDF.",
+      fazer: "Clique em \"Tentar de novo\" mais tarde, ou emita agora no site oficial e envie o PDF.",
     };
   if (tipo === "FEDERAL" && /insuficientes|dados est[aã]o incompletos|n[aã]o (foi|é) poss[ií]vel emitir/i.test(e))
     return {
@@ -100,6 +103,6 @@ export function explicarFalha(tipo: string, erro?: string | null): MotivoFalha {
   return {
     rotulo: "Não saiu", cls: "bg-amber-100 text-amber-800",
     oQue: "A consulta automática não trouxe a certidão.",
-    fazer: "Tente \"Atualizar consultas\" mais tarde, ou emita no site oficial e envie o PDF.",
+    fazer: "Clique em \"Tentar de novo\" mais tarde, ou emita no site oficial e envie o PDF.",
   };
 }

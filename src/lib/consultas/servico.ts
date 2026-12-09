@@ -1,7 +1,8 @@
 import { Prisma, type TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
 import { vincularSociosDaReceita } from "@/lib/qsa";
-import { TIPOS_CERTIDAO, exigeGovBr, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, exigeGovBr, falhaPermanente, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+export { falhaPermanente };
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
 import { concluir, emAndamento, limpar, marcar, reservar, type ItemAndamento } from "./andamento";
@@ -20,7 +21,6 @@ const DIAS_CREDITO = Number(process.env.CACHE_CREDITO_DIAS ?? 30);
 // Falha costuma ser instabilidade do órgão: o clique em "Atualizar consultas" só tenta de novo no dia seguinte (ou na hora, com "consultar de novo")
 const DIAS_FALHA = 1;
 const DIAS_FALHA_PERMANENTE = 30;
-/** Erro que não se resolve sozinho: falta login/certificado/parâmetro ou o órgão não é atendido. */
 /**
  * Base legal da consulta de CPF do sócio (LGPD art. 7º). Com autorização do sócio: consentimento (inciso I).
  * Sem ela: proteção do crédito (inciso X), já que o crédito dos sócios pesa na análise de crédito da empresa.
@@ -28,8 +28,6 @@ const DIAS_FALHA_PERMANENTE = 30;
  */
 export const baseLegalCPF = (consentiu: boolean) => (consentiu ? "CONSENTIMENTO" : "PROTECAO_CREDITO");
 
-export const falhaPermanente = (erro?: string | null) =>
-  /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic|n[aã]o est[aá] dispon[ií]vel uma consulta|par[aâ]metro\(s\) inv[aá]lido/i.test(erro ?? "");
 const TEXTO_SITUACAO = {
   NEGATIVA: "em dia",
   POSITIVA_COM_EFEITO_NEGATIVA: "em dia (positiva com efeito de negativa)",
@@ -94,7 +92,7 @@ async function receita(empresaId: string, usuarioId: string | null): Promise<Pas
 }
 
 /** Emite as certidões que estão faltando, vencidas, com pendência ou vencendo. */
-export async function emitirCertidoes(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo[]> {
+export async function emitirCertidoes(empresaId: string, usuarioId: string | null, forcar = false, soTipos?: TipoCertidao[]): Promise<Passo[]> {
   const p = provedorCertidoes();
   const todos = TIPOS_CERTIDAO.map((t) => t.tipo as ItemAndamento);
   if (!p) {
@@ -129,7 +127,7 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
       });
   }
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
-  const tipos = TIPOS_CERTIDAO.filter((t) => p.tipos.includes(t.tipo) && !exigeGovBr(t.tipo, e.uf) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
+  const tipos = TIPOS_CERTIDAO.filter((t) => (!soTipos || soTipos.includes(t.tipo)) && p.tipos.includes(t.tipo) && !exigeGovBr(t.tipo, e.uf) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
   const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
   // As que não vão ser emitidas agora saem do "carregando" na hora
   for (const t of todos) if (!tipos.some((x) => x.tipo === t)) await concluir(empresaId, t);
@@ -159,6 +157,33 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
   }));
   if (!passos.length) passos.push({ item: "Certidões", ok: true, msg: "Todas em dia, nada a emitir.", custo: 0 });
   return passos;
+}
+
+/**
+ * Botão "Tentar de novo" das certidões: marca só as escolhidas como "carregando" e reserva a empresa.
+ * Ignora a espera de falha recente (o clique é o pedido). Devolve as que vão ser tentadas, ou null se já tem rodada em andamento.
+ */
+export async function prepararCertidoes(empresaId: string, pedidas: TipoCertidao[]): Promise<TipoCertidao[] | null> {
+  const p = provedorCertidoes();
+  if (!p) return [];
+  if ((await emAndamento(empresaId)).length) return null;
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, select: { uf: true } });
+  const tipos = pedidas.filter((t) => p.tipos.includes(t) && !exigeGovBr(t, e.uf));
+  if (!tipos.length) return [];
+  if (!(await reservar(empresaId))) return null;
+  await marcar(empresaId, tipos as ItemAndamento[]);
+  // A Receita não é consultada aqui: solta a linha de reserva (as certidões marcadas já seguram a empresa)
+  await concluir(empresaId, "RECEITA");
+  return tipos;
+}
+
+/** Roda a nova tentativa das certidões preparadas. Cada uma é gravada (e cobrada) quando o órgão responde. */
+export async function tentarCertidoesDeNovo(empresaId: string, usuarioId: string | null, tipos: TipoCertidao[]): Promise<Passo[]> {
+  try {
+    return await emitirCertidoes(empresaId, usuarioId, true, tipos);
+  } finally {
+    await limpar(empresaId);
+  }
 }
 
 /** Crédito do CNPJ (negativações, protestos, score da empresa). */
