@@ -116,10 +116,15 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
     where: { id: empresaId },
     include: { certidoes: true, socios: { include: { socio: true } } },
   });
-  const [saude, consultas, ultCredito] = await Promise.all([
+  const [saude, consultas, ultCredito, ultimaConsulta] = await Promise.all([
     saudeEmpresa(empresaId),
-    db.consulta.findMany({ where: { empresaId }, orderBy: { criadoEm: "desc" }, take: 60, select: { tipo: true, sucesso: true, erro: true, criadoEm: true } }),
+    // Só certidões: histórico de outros tipos não pode empurrar a última tentativa de certidão para fora da lista
+    db.consulta.findMany({
+      where: { empresaId, tipo: { in: TIPOS_CERTIDAO.map((t) => `CERTIDAO_${t.tipo}` as const) } },
+      orderBy: { criadoEm: "desc" }, distinct: ["tipo"], select: { tipo: true, sucesso: true, erro: true, criadoEm: true },
+    }),
     db.consulta.findFirst({ where: { empresaId, tipo: "CNPJ_CREDITO", sucesso: true }, orderBy: { criadoEm: "desc" } }),
+    db.consulta.findFirst({ where: { empresaId }, orderBy: { criadoEm: "desc" }, select: { criadoEm: true } }),
   ]);
   const agora = new Date();
   const doc = await PDFDocument.create();
@@ -133,7 +138,7 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
   f.texto("Relatório da empresa", { tam: 9, cor: COR.suave, apos: 0 });
   f.texto(e.nomeFantasia || e.razaoSocial, { tam: 18, neg: true, apos: 0 });
   f.texto(`${e.razaoSocial} · CNPJ ${formatarCNPJ(e.cnpj)}`, { tam: 10, cor: COR.suave, apos: 0 });
-  const ultima = consultas[0]?.criadoEm;
+  const ultima = ultimaConsulta?.criadoEm;
   f.texto(`Gerado em ${dataHoraBR(agora)} por ${geradoPor}${ultima ? ` · última consulta em ${dataHoraBR(ultima)}` : ""}`, { tam: 8.5, cor: COR.suave, apos: 6 });
 
   // Saúde
