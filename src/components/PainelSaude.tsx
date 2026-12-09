@@ -23,7 +23,7 @@ export function PainelSaude({ saude, completo = true, carregando = [] }: { saude
         <div className="text-right">
           <p className={`text-3xl font-bold ${cor(saude.faixa)}`}>{saude.score}<span className="text-base font-normal text-slate-500">/100 · {saude.faixa}</span></p>
           {esperando.size > 0 && <Carregando texto="nota parcial, carregando" />}
-          <p className="text-xs text-slate-500">Saudável: 75 ou mais e tudo regular · Atenção: 50 a 74 · Crítica: abaixo de 50</p>
+          <p className="text-xs text-slate-500">Saudável: 75 ou mais e tudo regular · Atenção: 50 ou mais, sem estar tudo regular · Crítica: abaixo de 50</p>
         </div>
       </div>
       {completo && (
