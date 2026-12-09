@@ -44,7 +44,7 @@ export default async function Consultas() {
           <tbody>
             {empresas.map((e) => (
               <tr key={e.id}>
-                <td><Link className="font-medium text-teal-800 hover:underline" href={`/empresas/${e.id}`}>{e.nomeFantasia || e.razaoSocial}</Link></td>
+                <td><Link className="font-medium text-teal-800 hover:underline" href={`/consultas/${e.id}`}>{e.nomeFantasia || e.razaoSocial}</Link></td>
                 <td className="whitespace-nowrap">{formatarCNPJ(e.cnpj)}</td>
                 <td><span className={`tag ${e.situacaoCadastral === "ATIVA" ? "bg-teal-100 text-teal-800" : "bg-red-100 text-red-800"}`}>{e.situacaoCadastral ?? "—"}</span></td>
                 <td className="whitespace-nowrap">{consultando.has(e.id) ? <Carregando /> : e.consultas[0] ? dataHoraBR(e.consultas[0].criadoEm) : "—"}</td>

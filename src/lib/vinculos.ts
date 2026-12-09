@@ -18,11 +18,13 @@ export async function salvarVinculo(empresaId: string, socioId: string, form: Fo
     create: { empresaId, socioId, ...dados },
   });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   revalidatePath(`/socios/${socioId}`);
 }
 
 export async function removerVinculo(empresaId: string, socioId: string) {
   await db.empresaSocio.deleteMany({ where: { empresaId, socioId } });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   revalidatePath(`/socios/${socioId}`);
 }

@@ -15,6 +15,7 @@ export function rodarEmSegundoPlano(empresaId: string, usuarioId: string | null,
       console.error("consultas em segundo plano:", (e as Error).message);
     }
     revalidatePath(`/empresas/${empresaId}`);
+    revalidatePath(`/consultas/${empresaId}`);
     revalidatePath("/consultas");
     revalidatePath("/");
   });
@@ -29,6 +30,7 @@ export function tentarCertidoesEmSegundoPlano(empresaId: string, usuarioId: stri
       console.error("certidões em segundo plano:", (e as Error).message);
     }
     revalidatePath(`/empresas/${empresaId}`);
+    revalidatePath(`/consultas/${empresaId}`);
     revalidatePath("/consultas");
     revalidatePath("/");
   });

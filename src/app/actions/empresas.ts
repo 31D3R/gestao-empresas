@@ -62,21 +62,23 @@ export async function consultarCNPJ(vincular: boolean, _: unknown, form: FormDat
   if (await prepararConsultas(id)) rodarEmSegundoPlano(id, s.id, false);
   revalidatePath("/empresas");
   revalidatePath("/consultas");
-  redirect(`/empresas/${id}`);
+  // Vinculada abre na aba Empresas; só consultada abre dentro de Consultas e custos
+  redirect(vincular ? `/empresas/${id}` : `/consultas/${id}`);
 }
 
 /** Botão "Vincular": a empresa consultada passa a aparecer na aba Empresas. */
 export async function vincularEmpresa(id: string) {
   await exigir(...EQUIPE);
   await db.empresa.update({ where: { id }, data: { vinculada: true, vinculadaEm: new Date() } });
-  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
+  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, `/consultas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
 }
 
 /** Tira da aba Empresas sem apagar nada: consultas, certidões e financeiro continuam, e ela volta para a aba Consultas. */
 export async function desvincularEmpresa(id: string) {
   await exigir(...EQUIPE);
   await db.empresa.update({ where: { id }, data: { vinculada: false, vinculadaEm: null } });
-  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
+  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, `/consultas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
+  redirect(`/consultas/${id}`);
 }
 
 export async function salvarEmpresa(id: string, _: unknown, form: FormData) {
@@ -98,6 +100,7 @@ export async function salvarEmpresa(id: string, _: unknown, form: FormData) {
     },
   });
   revalidatePath(`/empresas/${id}`);
+  revalidatePath(`/consultas/${id}`);
   return { ok: "Dados salvos." };
 }
 
@@ -125,6 +128,7 @@ export async function iniciarConsultas(empresaId: string, forcar: boolean): Prom
   const iniciou = await prepararConsultas(empresaId, forcar);
   if (iniciou) rodarEmSegundoPlano(empresaId, s.id, forcar);
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   return { iniciou };
 }
 
@@ -139,6 +143,7 @@ export async function tentarCertidoes(empresaId: string, pedidas: string[]): Pro
   if (!prontas.length) return { iniciou: false, aviso: "Nada para tentar: a certidão já está em dia ou não tem emissão automática (emita no site oficial e envie o PDF)." };
   tentarCertidoesEmSegundoPlano(empresaId, s.id, prontas);
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   return { iniciou: true };
 }
 
@@ -163,5 +168,6 @@ export async function cadastrarSocioDaReceita(empresaId: string, indice: number,
     create: { empresaId, socioId: socio.id, qualificacao: q.qualificacao ?? null, dataEntrada: q.dataEntrada ? new Date(q.dataEntrada) : null },
   });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   return { ok: `${q.nome} cadastrado e vinculado.` };
 }
