@@ -224,6 +224,31 @@ async function creditoEmpresa(empresaId: string, usuarioId: string | null, forca
   return { item: "Crédito do CNPJ", ok: true, msg: r.dados.situacao === "LIMPO" ? "sem restrição" : `${r.dados.pendencias.length} pendência(s)`, custo: r.custo };
 }
 
+/** Dívida ativa da União (lista de devedores da PGFN). Mesmo prazo de cache do crédito. */
+export async function consultarDividaAtiva(empresaId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
+  try {
+    return await dividaAtiva(empresaId, usuarioId, forcar);
+  } finally {
+    await concluir(empresaId, "DIVIDA");
+  }
+}
+
+async function dividaAtiva(empresaId: string, usuarioId: string | null, forcar: boolean): Promise<Passo> {
+  const item = "Dívida ativa da União";
+  const p = provedorCertidoes();
+  if (!p?.consultarDividaAtiva) return { item, ok: false, msg: "Consulta de dívida ativa ainda não ligada (falta a chave do fornecedor).", custo: 0 };
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId } });
+  if (!forcar && e.dividaAtivaEm && e.dividaAtivaEm > diasAtras(DIAS_CREDITO))
+    return { item, ok: true, msg: `Consultada em ${e.dividaAtivaEm.toLocaleDateString("pt-BR")}, dentro do prazo de ${DIAS_CREDITO} dias.`, custo: 0 };
+  const r = await p.consultarDividaAtiva(e.cnpj);
+  await db.consulta.create({
+    data: { tipo: "DIVIDA_ATIVA_UNIAO", provedor: r.provedor, documento: e.cnpj, sucesso: r.ok, custo: r.custo, erro: r.erro, resposta: json(r.dados), empresaId, usuarioId },
+  });
+  if (!r.ok || !r.dados) return { item, ok: false, msg: r.erro ?? "falhou", custo: r.custo };
+  await db.empresa.update({ where: { id: empresaId }, data: { dividaAtivaTotal: r.dados.total, dividaAtivaEm: new Date() } });
+  return { item, ok: true, msg: r.dados.consta ? `consta R$ ${r.dados.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} em dívida ativa` : "nada consta", custo: r.custo };
+}
+
 /** Crédito do CPF do sócio. Só roda com consentimento LGPD registrado. */
 export async function consultarCreditoSocio(socioId: string, usuarioId: string | null, forcar = false): Promise<Passo> {
   const s = await db.socio.findUniqueOrThrow({ where: { id: socioId } });
@@ -261,11 +286,12 @@ export async function atualizarTudo(empresaId: string, usuarioId: string | null,
     // Receita primeiro: UF e município alimentam as certidões, e o quadro societário vincula sócios
     // Só a empresa: o CPF de cada sócio é consultado na página do sócio
     const rec = await atualizarReceita(empresaId, usuarioId);
-    const [certidoes, credito] = await Promise.all([
+    const [certidoes, credito, divida] = await Promise.all([
       emitirCertidoes(empresaId, usuarioId, forcar),
       consultarCreditoEmpresa(empresaId, usuarioId, forcar),
+      consultarDividaAtiva(empresaId, usuarioId, forcar),
     ]);
-    return [rec, ...certidoes, credito];
+    return [rec, ...certidoes, credito, divida];
   } finally {
     // Nada fica "carregando" para sempre, mesmo se algo der erro no meio
     await limpar(empresaId);
@@ -283,6 +309,7 @@ export async function prepararConsultas(empresaId: string, forcar = false): Prom
   const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, include: { certidoes: true } });
   const itens: ItemAndamento[] = [];
   if (provedorCredito() && (forcar || !e.creditoAtualizadoEm || e.creditoAtualizadoEm < diasAtras(DIAS_CREDITO))) itens.push("CREDITO");
+  if (provedorCertidoes()?.consultarDividaAtiva && (forcar || !e.dividaAtivaEm || e.dividaAtivaEm < diasAtras(DIAS_CREDITO))) itens.push("DIVIDA");
   if (provedorCertidoes()) {
     const ult = ultimasPorTipo(e.certidoes);
     for (const t of TIPOS_CERTIDAO) if (!exigeGovBr(t.tipo, e.uf) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK")) itens.push(t.tipo as ItemAndamento);

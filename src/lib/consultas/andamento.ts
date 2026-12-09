@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 
 /** Itens que a tela acompanha com "carregando". */
-export type ItemAndamento = "RECEITA" | "CREDITO" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL";
+export type ItemAndamento = "RECEITA" | "CREDITO" | "DIVIDA" | "FEDERAL" | "FGTS" | "TRABALHISTA" | "ESTADUAL" | "MUNICIPAL";
 
 // Passou disso, a função provavelmente caiu (limite da Vercel é 5 min): a tela para de esperar
 const VALIDADE_MS = 6 * 60 * 1000;

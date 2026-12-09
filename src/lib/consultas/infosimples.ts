@@ -1,5 +1,5 @@
 import type { SituacaoCertidao, TipoCertidao } from "@prisma/client";
-import type { AlvoCertidao, DadosCertidao, ProvedorCertidoes, ResultadoConsulta } from "./tipos";
+import type { AlvoCertidao, DadosCertidao, DividaAtiva, ProvedorCertidoes, ResultadoConsulta } from "./tipos";
 
 /**
  * Infosimples (infosimples.com): emissão automática das 5 certidões.
@@ -106,8 +106,69 @@ async function emitir(tipo: TipoCertidao, alvo: AlvoCertidao): Promise<Resultado
   }
 }
 
+/** "R$ 1.234,56", "1234.56" ou número. */
+export function lerValor(v: unknown): number {
+  if (typeof v === "number") return v;
+  const s = str(v);
+  if (!s) return 0;
+  const limpo = s.replace(/[^\d,.-]/g, "");
+  const n = limpo.includes(",") ? Number(limpo.replace(/\./g, "").replace(",", ".")) : Number(limpo);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function interpretarDivida(j: Json): DividaAtiva {
+  const d = ((Array.isArray(j.data) ? j.data[0] : j.data) ?? {}) as Json;
+  const naturezas = (Array.isArray(d.naturezas_debitos) ? d.naturezas_debitos : []) as Json[];
+  const total = lerValor(d.total_divida);
+  return {
+    consta: total > 0 || naturezas.length > 0,
+    total,
+    tributario: lerValor(d.total_tributario),
+    naoTributario: lerValor(d.total_nao_tributario),
+    naturezas: naturezas.map((n) => ({
+      descricao: str(n.descricao) ?? "Sem descrição",
+      total: lerValor(n.total),
+      debitos: (Array.isArray(n.debitos) ? n.debitos : []).map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : { valor: x })),
+    })),
+    bruto: d,
+  };
+}
+
+/**
+ * Lista de devedores da PGFN (dívida ativa da União): total, tributário, não tributário e débitos por natureza.
+ * Rota padrão receita-federal/pgfn/devedores (trocável com INFOSIMPLES_ROTAS='{"DEVEDORES":"..."}').
+ * Código 612 (a consulta não retornou dados) = CNPJ fora da lista de devedores: nada consta.
+ */
+async function consultarDividaAtiva(cnpj: string): Promise<ResultadoConsulta<DividaAtiva>> {
+  const token = process.env.INFOSIMPLES_TOKEN;
+  if (!token) return { ok: false, provedor: "infosimples", custo: 0, erro: "INFOSIMPLES_TOKEN não configurado na Vercel." };
+  let rota = "receita-federal/pgfn/devedores";
+  try { rota = (JSON.parse(process.env.INFOSIMPLES_ROTAS || "{}") as { DEVEDORES?: string }).DEVEDORES ?? rota; } catch { /* usa a padrão */ }
+  try {
+    const r = await fetch(`${BASE}/${rota}`, {
+      method: "POST",
+      body: new URLSearchParams({ token, cnpj, timeout: "300" }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(55000),
+    });
+    const j = (await r.json().catch(() => null)) as Json | null;
+    if (!j) return { ok: false, provedor: "infosimples", custo: 0, erro: `HTTP ${r.status}` };
+    const custo = Number((j.header as Json | undefined)?.price ?? 0) || 0;
+    if (Number(j.code) === 612)
+      return { ok: true, provedor: "infosimples", custo, dados: { consta: false, total: 0, tributario: 0, naoTributario: 0, naturezas: [], bruto: j.code_message ?? null } };
+    if (Number(j.code) !== 200) {
+      const erros = Array.isArray(j.errors) ? (j.errors as string[]).join("; ") : "";
+      return { ok: false, provedor: "infosimples", custo, erro: `${str(j.code_message) ?? `código ${j.code}`}${erros ? ` (${erros})` : ""}` };
+    }
+    return { ok: true, provedor: "infosimples", custo, dados: interpretarDivida(j) };
+  } catch (e) {
+    return { ok: false, provedor: "infosimples", custo: 0, erro: (e as Error).message };
+  }
+}
+
 export const infosimples: ProvedorCertidoes = {
   nome: "infosimples",
   tipos: ["FEDERAL", "FGTS", "TRABALHISTA", "ESTADUAL", "MUNICIPAL"],
   emitir,
+  consultarDividaAtiva,
 };

@@ -59,6 +59,9 @@ model Empresa {
   situacaoCredito   String?   // LIMPO | RESTRICAO | NAO_CONSULTADO
   scoreCredito      Int?
   creditoAtualizadoEm DateTime?
+  // Dívida ativa da União (lista de devedores da PGFN). Detalhe fica na resposta da última consulta.
+  dividaAtivaTotal  Decimal?  @db.Decimal(14, 2)
+  dividaAtivaEm     DateTime?
   observacoes       String?
   // Só as vinculadas aparecem na aba Empresas (e no painel, relatórios e marketing).
   // CNPJ consultado avulso fica só na aba Consultas até alguém clicar em "Vincular".
@@ -145,6 +148,7 @@ enum TipoConsulta {
   CERTIDAO_TRABALHISTA
   CERTIDAO_ESTADUAL
   CERTIDAO_MUNICIPAL
+  DIVIDA_ATIVA_UNIAO
 }
 
 // Toda consulta paga fica registrada (auditoria + custo)
