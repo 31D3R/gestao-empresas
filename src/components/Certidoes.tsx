@@ -1,6 +1,6 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR, dataHoraBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha, falhaPermanente } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha, falhaPermanente, travadaPelaEquipe } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
@@ -23,7 +23,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
   const ocupado = carregando.length > 0;
   // Pode tentar de novo pelo fornecedor: não está em dia, não exige gov.br e a última falha não é das que nunca resolvem
   const podeTentar = (tipo: (typeof TIPOS_CERTIDAO)[number]["tipo"]) => {
-    if (!automatico || carregando.includes(tipo) || statusCertidao(ultimas.get(tipo)) === "OK" || exigeGovBr(tipo, uf ?? null)) return false;
+    if (!automatico || carregando.includes(tipo) || statusCertidao(ultimas.get(tipo)) === "OK" || exigeGovBr(tipo, uf ?? null) || travadaPelaEquipe(ultimas.get(tipo))) return false;
     const erro = falhas[tipo]?.erro;
     return !(tipo === "ESTADUAL" && erroPedeLogin(erro)) && !falhaPermanente(erro);
   };
@@ -72,6 +72,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
               {c && <p className="text-xs text-slate-500">{c.provedor ? "Lida automaticamente no site do órgão" : "Registrada pela equipe"}</p>}
+              {automatico && travadaPelaEquipe(c) && <p className="text-xs text-slate-500">Enviada pela equipe: a consulta automática não mexe nesta certidão até ela vencer.</p>}
               {c?.mensagem?.startsWith("Lida do print") && <p className="text-xs text-amber-700">Lida de um print: não é o documento oficial. Banco e licitação pedem o PDF.</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && !c.mensagem.startsWith("Lida do print") && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}

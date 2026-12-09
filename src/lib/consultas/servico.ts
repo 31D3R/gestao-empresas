@@ -1,7 +1,7 @@
 import { Prisma, type TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
 import { vincularSociosDaReceita } from "@/lib/qsa";
-import { TIPOS_CERTIDAO, erroPedeLogin, exigeGovBr, falhaPermanente, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, erroPedeLogin, exigeGovBr, falhaPermanente, statusCertidao, travadaPelaEquipe, ultimasPorTipo } from "@/lib/certidoes";
 export { falhaPermanente };
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
@@ -127,7 +127,7 @@ export async function emitirCertidoes(empresaId: string, usuarioId: string | nul
       });
   }
   // Em paralelo: cada certidão pode levar dezenas de segundos no órgão
-  const tipos = TIPOS_CERTIDAO.filter((t) => (!soTipos || soTipos.includes(t.tipo)) && p.tipos.includes(t.tipo) && !exigeGovBr(t.tipo, e.uf) && !pular.has(`CERTIDAO_${t.tipo}`) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
+  const tipos = TIPOS_CERTIDAO.filter((t) => (!soTipos || soTipos.includes(t.tipo)) && p.tipos.includes(t.tipo) && !exigeGovBr(t.tipo, e.uf) && !pular.has(`CERTIDAO_${t.tipo}`) && !travadaPelaEquipe(ult.get(t.tipo)) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK"));
   const nomes = new Map(TIPOS_CERTIDAO.map((t) => [t.tipo, t.nome] as [TipoCertidao, string]));
   // As que não vão ser emitidas agora saem do "carregando" na hora
   for (const t of todos) if (!tipos.some((x) => x.tipo === t)) await concluir(empresaId, t);
@@ -180,7 +180,7 @@ export async function prepararCertidoes(empresaId: string, pedidas: TipoCertidao
   };
   const tipos = pedidas.filter((t) => {
     const erro = ultimaFalha(t);
-    return p.tipos.includes(t) && !exigeGovBr(t, e.uf) && statusCertidao(ult.get(t)) !== "OK"
+    return p.tipos.includes(t) && !exigeGovBr(t, e.uf) && statusCertidao(ult.get(t)) !== "OK" && !travadaPelaEquipe(ult.get(t))
       && !falhaPermanente(erro) && !(t === "ESTADUAL" && erroPedeLogin(erro));
   });
   if (!tipos.length) return [];
@@ -312,7 +312,7 @@ export async function prepararConsultas(empresaId: string, forcar = false): Prom
   if (provedorCertidoes()?.consultarDividaAtiva && (forcar || !e.dividaAtivaEm || e.dividaAtivaEm < diasAtras(DIAS_CREDITO))) itens.push("DIVIDA");
   if (provedorCertidoes()) {
     const ult = ultimasPorTipo(e.certidoes);
-    for (const t of TIPOS_CERTIDAO) if (!exigeGovBr(t.tipo, e.uf) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK")) itens.push(t.tipo as ItemAndamento);
+    for (const t of TIPOS_CERTIDAO) if (!exigeGovBr(t.tipo, e.uf) && !travadaPelaEquipe(ult.get(t.tipo)) && (forcar || statusCertidao(ult.get(t.tipo)) !== "OK")) itens.push(t.tipo as ItemAndamento);
   }
   await marcar(empresaId, itens);
   return true;
