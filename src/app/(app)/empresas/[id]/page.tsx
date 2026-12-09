@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
-import { brl, dataBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
+import { brl, dataBR, dataHoraBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
 import { vincularSocio, desvincularSocio, excluirEmpresa } from "@/app/actions/empresas";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { FormEmpresa } from "@/components/FormEmpresa";
@@ -97,7 +97,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
       <div className="card space-y-2">
         <h2 className="font-semibold">Crédito do CNPJ</h2>
         {carregando.includes("CREDITO") ? <Carregando texto="consultando o bureau" /> : (<>
-        {falhas.CREDITO && (!e.creditoAtualizadoEm || falhas.CREDITO.em > e.creditoAtualizadoEm) && <p className="text-xs text-amber-800">Tentativa em {dataBR(falhas.CREDITO.em)} não deu certo: {falhas.CREDITO.erro}</p>}
+        {falhas.CREDITO && (!e.creditoAtualizadoEm || falhas.CREDITO.em > e.creditoAtualizadoEm) && <p className="text-xs text-amber-800">Tentativa de {dataHoraBR(falhas.CREDITO.em)} não deu certo: {falhas.CREDITO.erro}</p>}
         <p className="text-sm">Situação: <SituacaoCredito s={e.situacaoCredito} />{e.scoreCredito != null && <> · Score <strong>{e.scoreCredito}</strong>/1000</>}</p>
         {e.creditoAtualizadoEm && <p className="text-xs text-slate-500">Última consulta: {dataBR(e.creditoAtualizadoEm)}</p>}
         <Pendencias r={ultCredito?.resposta as ResultadoCredito | undefined} />

@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
-import { brl } from "@/lib/documentos";
+import { brl, dataHoraBR } from "@/lib/documentos";
 import { todosEmAndamento } from "@/lib/consultas/andamento";
 import { AcompanharConsultas } from "@/components/AcompanharConsultas";
 
@@ -28,7 +28,7 @@ export default async function Consultas() {
           <tbody>
             {lista.map((c) => (
               <tr key={c.id}>
-                <td className="whitespace-nowrap">{c.criadoEm.toLocaleString("pt-BR")}</td>
+                <td className="whitespace-nowrap">{dataHoraBR(c.criadoEm)}</td>
                 <td>{c.tipo}</td>
                 <td>{c.empresa?.razaoSocial ?? c.socio?.nome ?? c.documento}</td>
                 <td>{c.provedor}</td>

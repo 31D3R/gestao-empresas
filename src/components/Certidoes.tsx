@@ -1,5 +1,5 @@
 import type { Certidao } from "@prisma/client";
-import { dataBR } from "@/lib/documentos";
+import { dataBR, dataHoraBR } from "@/lib/documentos";
 import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha, falhaPermanente } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
@@ -61,10 +61,10 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
                   {c && <p className="font-medium text-slate-700">Nova consulta: {motivo.rotulo.toLowerCase()}</p>}
                   <p className="text-slate-700"><b>O que houve:</b> {motivo.oQue}</p>
                   <p className="text-slate-700"><b>O que fazer:</b> {motivo.fazer}</p>
-                  <details className="text-slate-500">
-                    <summary className="cursor-pointer">detalhe técnico ({dataBR(f.em)})</summary>
-                    <p className="mt-1">{f.erro}</p>
-                  </details>
+                  <div className="rounded border border-slate-200 bg-slate-50 p-2 text-slate-700">
+                    <p className="font-medium">Erro exato da tentativa de {dataHoraBR(f.em)}:</p>
+                    <p className="mt-0.5 break-words">{f.erro}</p>
+                  </div>
                 </div>
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
