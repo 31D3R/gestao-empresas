@@ -65,3 +65,41 @@ export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date }
 export const exigeGovBr = (tipo: string, uf: string | null) => tipo === "ESTADUAL" && uf?.trim().toUpperCase() === "MG";
 /** O fornecedor respondeu que o site do órgão exige login gov.br ou certificado: emissão tem que ser manual. */
 export const erroPedeLogin = (erro?: string | null) => /login_cpf|login_senha|pkcs12|gov\.br|certificado/i.test(erro ?? "");
+
+/**
+ * Traduz a resposta do fornecedor quando a certidão não saiu: o que aconteceu e o que fazer,
+ * em português simples. O texto técnico original continua disponível no card ("detalhe técnico").
+ */
+export type MotivoFalha = { rotulo: string; cls: string; oQue: string; fazer: string };
+export function explicarFalha(tipo: string, erro?: string | null): MotivoFalha {
+  const e = erro ?? "";
+  if (/indispon[ií]vel|pausada|instabilidade|timeout|tempo esgotado|fora do ar|HTTP 5\d\d/i.test(e))
+    return {
+      rotulo: "Site do órgão fora do ar", cls: "bg-slate-200 text-slate-700",
+      oQue: "O site do governo não respondeu na hora da consulta. Não é problema da empresa.",
+      fazer: "Clique em \"Atualizar consultas\" mais tarde, ou emita agora no site oficial e envie o PDF.",
+    };
+  if (tipo === "FEDERAL" && /insuficientes|dados est[aã]o incompletos|n[aã]o (foi|é) poss[ií]vel emitir/i.test(e))
+    return {
+      rotulo: "Receita não emitiu", cls: "bg-red-100 text-red-800",
+      oQue: "A Receita e a PGFN responderam que não emitem a certidão pela internet para este CNPJ. Isso costuma indicar pendência ou cadastro irregular (ex.: empresa inapta, declaração em atraso).",
+      fazer: "Peça ao contador para ver o motivo no e-CAC (Situação Fiscal) e regularizar. Depois, emita de novo.",
+    };
+  if (/munic[ií]pio|n[aã]o est[aá] dispon[ií]vel|n[aã]o atendid|n[aã]o (é |e )?suportad/i.test(e))
+    return {
+      rotulo: "Sem emissão automática", cls: "bg-amber-100 text-amber-800",
+      oQue: tipo === "MUNICIPAL" ? "A prefeitura desta cidade não tem emissão pelo fornecedor automático." : "Este órgão não tem emissão pelo fornecedor automático.",
+      fazer: "Emita no site oficial (link abaixo) e envie o PDF: o sistema lê situação e validade sozinho.",
+    };
+  if (erroPedeLogin(e))
+    return {
+      rotulo: "Emissão manual", cls: "bg-amber-100 text-amber-800",
+      oQue: "O site exige login gov.br ou certificado digital da empresa.",
+      fazer: "Emita no site oficial com o gov.br do responsável e envie o PDF.",
+    };
+  return {
+    rotulo: "Não saiu", cls: "bg-amber-100 text-amber-800",
+    oQue: "A consulta automática não trouxe a certidão.",
+    fazer: "Tente \"Atualizar consultas\" mais tarde, ou emita no site oficial e envie o PDF.",
+  };
+}

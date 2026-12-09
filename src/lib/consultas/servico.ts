@@ -29,7 +29,7 @@ const DIAS_FALHA_PERMANENTE = 30;
 export const baseLegalCPF = (consentiu: boolean) => (consentiu ? "CONSENTIMENTO" : "PROTECAO_CREDITO");
 
 export const falhaPermanente = (erro?: string | null) =>
-  /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic/i.test(erro ?? "");
+  /par[aâ]metros? obrigat|login_cpf|pkcs12|certificado|n[aã]o (é |e )?suportad|n[aã]o atendid|sem UF|sem munic|n[aã]o est[aá] dispon[ií]vel uma consulta|par[aâ]metro\(s\) inv[aá]lido/i.test(erro ?? "");
 const TEXTO_SITUACAO = {
   NEGATIVA: "em dia",
   POSITIVA_COM_EFEITO_NEGATIVA: "em dia (positiva com efeito de negativa)",
