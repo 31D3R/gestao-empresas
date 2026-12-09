@@ -55,9 +55,11 @@ export const ESTILO_STATUS: Record<StatusCert, { rotulo: string; cls: string }> 
 };
 
 /** Última certidão de cada tipo. */
-export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date }>(lista: T[]) {
+export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date; criadoEm?: Date }>(lista: T[]) {
   const m = new Map<TipoCertidao, T>();
-  for (const c of [...lista].sort((a, b) => b.emitidaEm.getTime() - a.emitidaEm.getTime())) if (!m.has(c.tipo)) m.set(c.tipo, c);
+  // Mesma data de emissão: vale a registrada por último
+  const ordem = (a: T, b: T) => b.emitidaEm.getTime() - a.emitidaEm.getTime() || (b.criadoEm?.getTime() ?? 0) - (a.criadoEm?.getTime() ?? 0);
+  for (const c of [...lista].sort(ordem)) if (!m.has(c.tipo)) m.set(c.tipo, c);
   return m;
 }
 

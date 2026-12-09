@@ -72,7 +72,8 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
               {c && <p className="text-xs text-slate-500">{c.provedor ? "Lida automaticamente no site do órgão" : "Registrada pela equipe"}</p>}
-              {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
+              {c?.mensagem?.startsWith("Lida do print") && <p className="text-xs text-amber-700">Lida de um print: não é o documento oficial. Banco e licitação pedem o PDF.</p>}
+              {c?.mensagem && st.rotulo !== "Em dia" && !c.mensagem.startsWith("Lida do print") && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
               {podeTentar(t.tipo) && <TentarCertidoes empresaId={empresaId} tipos={[t.tipo]} rotulo={f ? "Tentar de novo" : "Emitir agora"} ocupado={ocupado} />}
               {manual ? (
