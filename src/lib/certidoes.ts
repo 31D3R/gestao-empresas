@@ -63,6 +63,13 @@ export const ESTILO_STATUS: Record<StatusCert, { rotulo: string; cls: string }> 
   FALTANDO: { rotulo: "Não emitida", cls: "bg-slate-100 text-slate-600" },
 };
 
+/**
+ * Certidão registrada pela equipe (PDF, print ou à mão), emitida (não "não foi possível emitir") e ainda não vencida: a consulta automática não mexe nela,
+ * nem em "Atualizar consultas" com "consultar de novo". Depois de vencer, volta a ser emitida normalmente.
+ */
+export const travadaPelaEquipe = (c?: { provedor: string | null; validade: Date | null; situacao: SituacaoCertidao } | null, hoje = new Date()) =>
+  !!c && !c.provedor && c.situacao !== "ERRO" && (!c.validade || c.validade >= hoje);
+
 /** Última certidão de cada tipo. */
 export function ultimasPorTipo<T extends { tipo: TipoCertidao; emitidaEm: Date; criadoEm?: Date }>(lista: T[]) {
   const m = new Map<TipoCertidao, T>();
