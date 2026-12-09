@@ -4,7 +4,7 @@ import type { SituacaoCertidao, TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { TIPOS_CERTIDAO } from "@/lib/certidoes";
-import { ehPdf, interpretarTextoCertidao, TAMANHO_MAX_PDF, textoDoPdf } from "@/lib/certidoes-pdf";
+import { ehPdf, interpretarTextoCertidao, TAMANHO_MAX_PDF, TAMANHO_MAX_PRINT, textoDoPdf, tipoImagem } from "@/lib/certidoes-pdf";
 
 export async function registrarCertidao(empresaId: string, form: FormData) {
   await exigir(...EQUIPE);
@@ -43,7 +43,7 @@ export async function enviarPdfCertidao(empresaId: string, tipo: TipoCertidao, _
   if (!(arq instanceof File) || arq.size === 0) return { msg: "Escolha o PDF da certidão." };
   if (arq.size > TAMANHO_MAX_PDF) return { msg: "PDF grande demais (máximo 3 MB)." };
   const buf = new Uint8Array(await arq.arrayBuffer());
-  if (!ehPdf(buf)) return { msg: "Envie o PDF baixado do site oficial. Foto ou print não é aceito." };
+  if (!ehPdf(buf)) return { msg: "Envie o PDF baixado do site oficial. Para imagem, use \"enviar print\"." };
 
   const empresa = await db.empresa.findUnique({ where: { id: empresaId }, select: { cnpj: true } });
   if (!empresa) return { msg: "Empresa não encontrada." };
@@ -87,4 +87,46 @@ export async function enviarPdfCertidao(empresaId: string, tipo: TipoCertidao, _
     ok: true,
     msg: `${nomeTipo}: ${NOME_SITUACAO[lido.situacao]}${lido.validade ? `, válida até ${fmt(lido.validade)}` : ", sem validade no PDF (confira)"}.`,
   };
+}
+
+const SITUACOES_PRINT: SituacaoCertidao[] = ["NEGATIVA", "POSITIVA_COM_EFEITO_NEGATIVA", "POSITIVA"];
+
+/**
+ * Recebe um print (PNG, JPG ou WebP) da certidão. O sistema não lê imagem:
+ * quem envia informa a situação e a validade. Fica marcado como print, que não é o documento oficial.
+ */
+export async function enviarPrintCertidao(empresaId: string, tipo: TipoCertidao, _: RespostaPdf, form: FormData): Promise<RespostaPdf> {
+  const s = await exigir(...EQUIPE);
+  const arq = form.get("print");
+  if (!(arq instanceof File) || arq.size === 0) return { msg: "Escolha a imagem do print." };
+  if (arq.size > TAMANHO_MAX_PRINT) return { msg: "Imagem grande demais (máximo 4 MB)." };
+  const buf = new Uint8Array(await arq.arrayBuffer());
+  const mime = tipoImagem(buf);
+  if (!mime) return { msg: "Envie uma imagem PNG, JPG ou WebP." };
+  const situacao = String(form.get("situacao") || "") as SituacaoCertidao;
+  if (!SITUACOES_PRINT.includes(situacao)) return { msg: "Escolha a situação que aparece no print." };
+  const v = String(form.get("validade") || "");
+  const validade = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00Z`) : null;
+  if (validade && Number.isNaN(validade.getTime())) return { msg: "Validade inválida." };
+
+  const empresa = await db.empresa.findUnique({ where: { id: empresaId }, select: { id: true } });
+  if (!empresa) return { msg: "Empresa não encontrada." };
+
+  const ext = mime.split("/")[1];
+  const c = await db.certidao.create({
+    data: {
+      empresaId,
+      tipo,
+      situacao,
+      emitidaEm: new Date(),
+      validade,
+      mensagem: `Print enviado por ${s.nome} (situação informada por quem enviou; não é o documento oficial)`,
+      arquivo: { create: { nome: (arq.name || `print.${ext}`).slice(0, 200), conteudo: buf, enviadoPor: s.nome, tipoMime: mime } },
+    },
+  });
+  await db.certidao.update({ where: { id: c.id }, data: { arquivoUrl: `/api/certidoes/${c.id}/arquivo` } });
+  revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath("/");
+  const nomeTipo = TIPOS_CERTIDAO.find((t) => t.tipo === tipo)?.nome ?? tipo;
+  return { ok: true, msg: `${nomeTipo}: print salvo como ${NOME_SITUACAO[situacao].toLowerCase()}.` };
 }

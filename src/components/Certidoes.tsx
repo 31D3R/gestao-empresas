@@ -4,6 +4,7 @@ import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTip
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
+import { EnviarPrintCertidao } from "./EnviarPrintCertidao";
 import { Carregando } from "./Carregando";
 import { TentarCertidoes } from "./TentarCertidoes";
 import { registrarCertidao } from "@/app/actions/certidoes";
@@ -44,7 +45,9 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           // Estadual que só sai com gov.br (MG sempre; outros estados quando o fornecedor pede login): guia a emissão manual
           const manual = statusCertidao(c) !== "OK" && (exigeGovBr(t.tipo, uf ?? null) || (t.tipo === "ESTADUAL" && erroPedeLogin(falhas[t.tipo]?.erro)));
           const mg = uf?.trim().toUpperCase() === "MG";
-          const f = !manual && statusCertidao(c) !== "OK" ? falhas[t.tipo] : undefined;
+          const f0 = falhas[t.tipo];
+          // Falha mais antiga que a certidão registrada (ex.: PDF ou print enviado depois) não aparece
+          const f = !manual && statusCertidao(c) !== "OK" && f0 && (!c || f0.em > c.criadoEm) ? f0 : undefined;
           const motivo = f ? explicarFalha(t.tipo, f.erro) : null;
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
@@ -83,11 +86,13 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
                     <li>Volte aqui e clique em &quot;Enviar o PDF baixado&quot;: o sistema lê situação e validade sozinho.</li>
                   </ol>
                   <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} destaque />
+                  <EnviarPrintCertidao empresaId={empresaId} tipo={t.tipo} />
                 </>
               ) : (
                 <>
                   {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} />}
                   <EnviarPdfCertidao empresaId={empresaId} tipo={t.tipo} />
+                  <EnviarPrintCertidao empresaId={empresaId} tipo={t.tipo} />
                 </>
               )}
             </div>

@@ -209,6 +209,7 @@ model ArquivoCertidao {
   nome       String
   conteudo   Bytes
   enviadoPor String?  // nome de quem enviou
+  tipoMime   String   @default("application/pdf") // PDF oficial ou print (png/jpeg/webp)
   certidao   Certidao @relation(fields: [certidaoId], references: [id], onDelete: Cascade)
   criadoEm   DateTime @default(now())
 }
