@@ -9,8 +9,10 @@ import { soDigitos, validarCNPJ, validarCPF } from "@/lib/documentos";
 import { confereComReceita, normalizarNome } from "@/lib/qsa";
 import type { SocioQSA } from "@/lib/consultas";
 import { provedorCNPJ } from "@/lib/consultas";
-import { camposDaReceita, prepararConsultas } from "@/lib/consultas/servico";
-import { rodarEmSegundoPlano } from "@/lib/consultas/segundo-plano";
+import { camposDaReceita, prepararCertidoes, prepararConsultas } from "@/lib/consultas/servico";
+import { rodarEmSegundoPlano, tentarCertidoesEmSegundoPlano } from "@/lib/consultas/segundo-plano";
+import { TIPOS_CERTIDAO } from "@/lib/certidoes";
+import type { TipoCertidao } from "@prisma/client";
 
 const txt = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -104,6 +106,20 @@ export async function iniciarConsultas(empresaId: string, forcar: boolean): Prom
   if (iniciou) rodarEmSegundoPlano(empresaId, s.id, forcar);
   revalidatePath(`/empresas/${empresaId}`);
   return { iniciou };
+}
+
+/** Botão "Tentar de novo" das certidões que não saíram: só as escolhidas, na hora, sem esperar o órgão. */
+export async function tentarCertidoes(empresaId: string, pedidas: string[]): Promise<{ iniciou: boolean; aviso?: string }> {
+  const s = await exigir(...EQUIPE);
+  const validos = new Set<string>(TIPOS_CERTIDAO.map((t) => t.tipo));
+  const tipos = [...new Set(pedidas)].filter((t) => validos.has(t)) as TipoCertidao[];
+  if (!tipos.length) return { iniciou: false, aviso: "Nenhuma certidão para tentar de novo." };
+  const prontas = await prepararCertidoes(empresaId, tipos);
+  if (prontas === null) return { iniciou: false, aviso: "Já tem uma consulta em andamento para esta empresa. Aguarde terminar." };
+  if (!prontas.length) return { iniciou: false, aviso: "Nada para tentar: a certidão já está em dia ou não tem emissão automática (emita no site oficial e envie o PDF)." };
+  tentarCertidoesEmSegundoPlano(empresaId, s.id, prontas);
+  revalidatePath(`/empresas/${empresaId}`);
+  return { iniciou: true };
 }
 
 /**

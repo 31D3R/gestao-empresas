@@ -1,14 +1,17 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha, falhaPermanente } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
 import { Carregando } from "./Carregando";
+import { TentarCertidoes } from "./TentarCertidoes";
 import { registrarCertidao } from "@/app/actions/certidoes";
 
-export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregando = [], falhas = {} }: {
+export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregando = [], falhas = {}, automatico = false }: {
   empresaId: string; cnpj: string; uf?: string | null; municipio?: string | null; certidoes: Certidao[];
+  /** Fornecedor de certidões ligado (habilita "Tentar de novo"). */
+  automatico?: boolean;
   /** Tipos esperando resposta do órgão agora. */
   carregando?: string[];
   /** Última tentativa automática que falhou, por tipo (só quando é mais nova que a última certidão). */
@@ -16,9 +19,23 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
 }) {
   const ultimas = ultimasPorTipo(certidoes);
   const hoje = new Date().toISOString().slice(0, 10);
+  const ocupado = carregando.length > 0;
+  // Pode tentar de novo pelo fornecedor: não está em dia, não exige gov.br e a última falha não é das que nunca resolvem
+  const podeTentar = (tipo: (typeof TIPOS_CERTIDAO)[number]["tipo"]) => {
+    if (!automatico || carregando.includes(tipo) || statusCertidao(ultimas.get(tipo)) === "OK" || exigeGovBr(tipo, uf ?? null)) return false;
+    const erro = falhas[tipo]?.erro;
+    return !(tipo === "ESTADUAL" && erroPedeLogin(erro)) && !falhaPermanente(erro);
+  };
+  const faltam = TIPOS_CERTIDAO.map((t) => t.tipo).filter(podeTentar);
   return (
     <div className="card space-y-4">
-      <h2 className="font-semibold">Certidões negativas</h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">Certidões negativas</h2>
+          {automatico && <p className="text-xs text-slate-500">As que não saíram podem ser tentadas de novo uma a uma ou todas juntas. A tela atualiza sozinha quando o órgão responde.</p>}
+        </div>
+        {faltam.length > 1 && <TentarCertidoes empresaId={empresaId} tipos={faltam} rotulo={`Tentar de novo as que faltam (${faltam.length})`} ocupado={ocupado} destaque />}
+      </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {TIPOS_CERTIDAO.map((t) => {
           const c = ultimas.get(t.tipo);
@@ -54,6 +71,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
               {c && <p className="text-xs text-slate-500">{c.provedor ? "Lida automaticamente no site do órgão" : "Registrada pela equipe"}</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
+              {podeTentar(t.tipo) && <TentarCertidoes empresaId={empresaId} tipos={[t.tipo]} rotulo={f ? "Tentar de novo" : "Emitir agora"} ocupado={ocupado} />}
               {manual ? (
                 <>
                   {link && <AbrirSiteCertidao link={link} cnpj={formatarCNPJ(cnpj)} destaque />}
@@ -87,7 +105,7 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           <div><label className="label">Link do PDF (Drive etc.)</label><input name="arquivoUrl" type="url" className="input" /></div>
           <button className="btn sm:col-span-3 sm:w-fit">Registrar</button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas quando você clica em &quot;Atualizar consultas&quot;. Não há renovação automática: perto do vencimento, clique de novo. Use este registro manual só se precisar. O mais rápido é &quot;enviar PDF&quot; no quadro da certidão: o sistema lê situação, validade e código do próprio PDF.</p>
+        <p className="mt-2 text-xs text-slate-500">Com o fornecedor ligado, as certidões são emitidas quando você clica em &quot;Atualizar consultas&quot; ou em &quot;Tentar de novo&quot; no quadro da certidão. Não há renovação automática: perto do vencimento, clique de novo. Use este registro manual só se precisar. O mais rápido é &quot;enviar PDF&quot; no quadro da certidão: o sistema lê situação, validade e código do próprio PDF.</p>
       </details>
     </div>
   );

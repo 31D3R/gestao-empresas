@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { atualizarTudo } from "./servico";
+import type { TipoCertidao } from "@prisma/client";
+import { atualizarTudo, tentarCertidoesDeNovo } from "./servico";
 
 /**
  * Roda as consultas depois de responder ao navegador; a tela acompanha pelo "carregando" de cada item.
@@ -14,6 +15,21 @@ export function rodarEmSegundoPlano(empresaId: string, usuarioId: string | null,
       console.error("consultas em segundo plano:", (e as Error).message);
     }
     revalidatePath(`/empresas/${empresaId}`);
+    revalidatePath("/consultas");
+    revalidatePath("/");
+  });
+}
+
+/** Nova tentativa só das certidões escolhidas, em segundo plano (mesmo acompanhamento por "carregando"). */
+export function tentarCertidoesEmSegundoPlano(empresaId: string, usuarioId: string | null, tipos: TipoCertidao[]) {
+  after(async () => {
+    try {
+      await tentarCertidoesDeNovo(empresaId, usuarioId, tipos);
+    } catch (e) {
+      console.error("certidões em segundo plano:", (e as Error).message);
+    }
+    revalidatePath(`/empresas/${empresaId}`);
+    revalidatePath("/consultas");
     revalidatePath("/");
   });
 }
