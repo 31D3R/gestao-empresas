@@ -13,6 +13,7 @@ import { statusProvedores, type ResultadoCredito, type SocioQSA } from "@/lib/co
 import { BotaoConsultas } from "@/components/BotaoConsultas";
 import { AcompanharConsultas } from "@/components/AcompanharConsultas";
 import { Carregando } from "@/components/Carregando";
+import { BaixarRelatorio, RelatorioPronto } from "@/components/RelatorioPDF";
 import { emAndamento } from "@/lib/consultas/andamento";
 import { Pendencias } from "@/components/Pendencias";
 import { QuadroReceita } from "@/components/QuadroReceita";
@@ -91,6 +92,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
 
       <AcompanharConsultas url={`/api/empresas/${e.id}/andamento`} itens={carregando} />
       <BotaoConsultas empresaId={e.id} provedores={statusProvedores()} emAndamento={carregando.length > 0} />
+      <RelatorioPronto empresaId={e.id} emAndamento={carregando.length > 0} />
 
       <PainelSaude saude={saude} carregando={saudeCarregando} />
 
@@ -145,6 +147,18 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
       <div className="card">
         <h2 className="mb-2 font-semibold">Histórico de consultas</h2>
         <ul className="text-sm">{e.consultas.map((c) => <li key={c.id}>{dataBR(c.criadoEm)} · {c.tipo} · {c.provedor} · {c.sucesso ? "ok" : `erro: ${c.erro}`} · {brl(c.custo)}</li>)}</ul>
+      </div>
+
+      <div className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Relatório em PDF</h2>
+          <p className="text-xs text-slate-500">
+            Saúde da empresa e tudo o que foi consultado (Receita, crédito, certidões e sócios), montado na hora com os dados mais recentes{e.consultas[0] ? ` (última consulta em ${dataHoraBR(e.consultas[0].criadoEm)})` : ""}. CPFs saem mascarados.
+          </p>
+        </div>
+        {carregando.length > 0
+          ? <span className="text-xs text-slate-500">Aguarde as consultas terminarem para baixar com o resultado novo.</span>
+          : <BaixarRelatorio empresaId={e.id} destaque />}
       </div>
     </div>
   );

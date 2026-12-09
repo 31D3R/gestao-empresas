@@ -4,6 +4,7 @@ import { brl, formatarCNPJ } from "@/lib/documentos";
 import { resumoFinanceiro } from "@/lib/financeiro";
 import { saudeEmpresa } from "@/lib/saude";
 import { PainelSaude } from "@/components/PainelSaude";
+import { BaixarRelatorio } from "@/components/RelatorioPDF";
 
 // Portal do sócio: somente leitura, apenas as empresas dele.
 export default async function Relatorios() {
@@ -28,6 +29,7 @@ export default async function Relatorios() {
           <div>
             <h2 className="text-lg font-semibold">{e.nomeFantasia || e.razaoSocial}</h2>
             <p className="text-sm text-slate-500">{formatarCNPJ(e.cnpj)} · {e.situacaoCadastral}</p>
+            <BaixarRelatorio empresaId={e.id} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[["Saldo em contas", brl(fin.saldoTotal)], ["Resultado do mês", brl(fin.resultadoMes)], ["Uso dos cartões", `${Math.round(fin.usoCartoes * 100)}%`], ["Dívida de empréstimos", brl(fin.dividaEmprestimos)]].map(([r, v]) => (
