@@ -113,4 +113,16 @@ export interface ProvedorCertidoes {
   /** Tipos que este provedor sabe emitir. */
   tipos: TipoCertidao[];
   emitir(tipo: TipoCertidao, alvo: AlvoCertidao): Promise<ResultadoConsulta<DadosCertidao>>;
+  /** Dívida ativa da União (lista de devedores da PGFN). */
+  consultarDividaAtiva?(cnpj: string): Promise<ResultadoConsulta<DividaAtiva>>;
+}
+
+/** Dívida ativa da União do CNPJ. `consta: false` = não está na lista de devedores da PGFN. */
+export interface DividaAtiva {
+  consta: boolean;
+  total: number;
+  tributario: number;
+  naoTributario: number;
+  naturezas: { descricao: string; total: number; debitos: Record<string, unknown>[] }[];
+  bruto: unknown;
 }

@@ -16,6 +16,8 @@ import { Carregando } from "@/components/Carregando";
 import { BaixarRelatorio, RelatorioPronto } from "@/components/RelatorioPDF";
 import { emAndamento } from "@/lib/consultas/andamento";
 import { Pendencias } from "@/components/Pendencias";
+import { DividaAtiva } from "@/components/DividaAtiva";
+import { lerDivida } from "@/lib/divida";
 import { QuadroReceita } from "@/components/QuadroReceita";
 import { confereComReceita, ehPessoaFisica, meioCPF, normalizarNome } from "@/lib/qsa";
 
@@ -45,16 +47,17 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   ].filter((x): x is string => !!x);
   // Última tentativa de cada item: se falhou depois do último sucesso, mostra o motivo no quadro
   const tentativas = await db.consulta.findMany({
-    where: { empresaId: e.id, tipo: { in: ["CNPJ_CREDITO", "CERTIDAO_FEDERAL", "CERTIDAO_FGTS", "CERTIDAO_TRABALHISTA", "CERTIDAO_ESTADUAL", "CERTIDAO_MUNICIPAL"] } },
+    where: { empresaId: e.id, tipo: { in: ["CNPJ_CREDITO", "DIVIDA_ATIVA_UNIAO", "CERTIDAO_FEDERAL", "CERTIDAO_FGTS", "CERTIDAO_TRABALHISTA", "CERTIDAO_ESTADUAL", "CERTIDAO_MUNICIPAL"] } },
     orderBy: { criadoEm: "desc" }, take: 60, select: { tipo: true, sucesso: true, erro: true, criadoEm: true },
   });
   const falhas: Record<string, { erro: string; em: Date }> = {};
   for (const t of tentativas) {
-    const chave = t.tipo === "CNPJ_CREDITO" ? "CREDITO" : t.tipo.replace("CERTIDAO_", "");
+    const chave = t.tipo === "CNPJ_CREDITO" ? "CREDITO" : t.tipo === "DIVIDA_ATIVA_UNIAO" ? "DIVIDA" : t.tipo.replace("CERTIDAO_", "");
     if (chave in falhas || tentativas.find((x) => x.tipo === t.tipo) !== t) continue;
     if (!t.sucesso) falhas[chave] = { erro: t.erro ?? "sem resposta do órgão", em: t.criadoEm };
   }
   const ultCredito = await db.consulta.findFirst({ where: { empresaId: e.id, tipo: "CNPJ_CREDITO", sucesso: true }, orderBy: { criadoEm: "desc" } });
+  const ultDivida = await db.consulta.findFirst({ where: { empresaId: e.id, tipo: "DIVIDA_ATIVA_UNIAO", sucesso: true }, orderBy: { criadoEm: "desc" } });
 
   return (
     <div className="space-y-6">
@@ -115,6 +118,8 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         <Pendencias r={ultCredito?.resposta as ResultadoCredito | undefined} />
         </>)}
       </div>
+
+      <DividaAtiva dados={lerDivida(ultDivida?.resposta)} em={e.dividaAtivaEm} carregando={carregando.includes("DIVIDA")} falha={falhas.DIVIDA} ligada={!!statusProvedores().certidoes} />
 
       <Certidoes empresaId={e.id} cnpj={e.cnpj} uf={e.uf} municipio={e.municipio} certidoes={e.certidoes} carregando={carregando} falhas={falhas} automatico={!!statusProvedores().certidoes} />
 

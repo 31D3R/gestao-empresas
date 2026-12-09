@@ -4,6 +4,7 @@ import { saudeEmpresa, type ItemSaude } from "./saude";
 import { TIPOS_CERTIDAO, ESTILO_STATUS, statusCertidao, ultimasPorTipo, explicarFalha, SITUACOES } from "./certidoes";
 import { brl, dataBR, dataHoraBR, formatarCNPJ } from "./documentos";
 import type { ResultadoCredito } from "./consultas";
+import { lerDivida, resumoDebito, reais } from "./divida";
 
 /**
  * Relatório da empresa em PDF: o que as consultas trouxeram (Receita, crédito, certidões, sócios) e a saúde.
@@ -116,7 +117,7 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
     where: { id: empresaId },
     include: { certidoes: true, socios: { include: { socio: true } } },
   });
-  const [saude, consultas, ultCredito, ultimaConsulta] = await Promise.all([
+  const [saude, consultas, ultCredito, ultimaConsulta, ultDivida] = await Promise.all([
     saudeEmpresa(empresaId),
     // Só certidões: histórico de outros tipos não pode empurrar a última tentativa de certidão para fora da lista
     db.consulta.findMany({
@@ -125,6 +126,7 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
     }),
     db.consulta.findFirst({ where: { empresaId, tipo: "CNPJ_CREDITO", sucesso: true }, orderBy: { criadoEm: "desc" } }),
     db.consulta.findFirst({ where: { empresaId }, orderBy: { criadoEm: "desc" }, select: { criadoEm: true } }),
+    db.consulta.findFirst({ where: { empresaId, tipo: "DIVIDA_ATIVA_UNIAO", sucesso: true }, orderBy: { criadoEm: "desc" }, select: { resposta: true } }),
   ]);
   const agora = new Date();
   const doc = await PDFDocument.create();
@@ -191,6 +193,22 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
   if (r?.pendencias?.length) for (const p of r.pendencias)
     f.texto(`• ${ROTULO_PENDENCIA[p.tipo] ?? p.tipo}${p.credor ? ` · ${p.credor}` : ""}${p.valor ? ` · ${brl(p.valor)}` : ""}${p.data ? ` · ${dataBR(p.data)}` : ""}${p.detalhe ? ` (${p.detalhe})` : ""}`, { tam: 9, x: f.m + 6 });
   f.texto(e.creditoAtualizadoEm ? `Última consulta em ${dataHoraBR(e.creditoAtualizadoEm)}` : "Ainda não consultado.", { tam: 8, cor: COR.suave });
+
+  // Dívida ativa da União
+  f.titulo("Dívida ativa da União (PGFN)");
+  const dv = lerDivida(ultDivida?.resposta);
+  if (!dv) f.texto("Ainda não consultada.", { tam: 9.5, cor: COR.suave });
+  else if (!dv.consta) f.texto("Nada consta: o CNPJ não está na lista de devedores da União.", { tam: 9.5, cor: COR.ok });
+  else {
+    f.campo("Total em dívida ativa", reais(dv.total));
+    f.campo("Tributária", reais(dv.tributario));
+    f.campo("Não tributária", reais(dv.naoTributario));
+    for (const n of dv.naturezas) {
+      f.texto(`• ${n.descricao}: ${reais(n.total)}`, { tam: 9.5, neg: true, x: f.m + 6 });
+      for (const d of n.debitos) f.texto(resumoDebito(d), { tam: 8.5, x: f.m + 16, cor: COR.suave });
+    }
+  }
+  if (e.dividaAtivaEm) f.texto(`Última consulta em ${dataHoraBR(e.dividaAtivaEm)}`, { tam: 8, cor: COR.suave });
 
   // Certidões
   f.titulo("Certidões negativas");

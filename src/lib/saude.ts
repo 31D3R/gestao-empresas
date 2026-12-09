@@ -4,7 +4,8 @@ import { TIPOS_CERTIDAO, statusCertidao, ultimasPorTipo } from "./certidoes";
 
 /** `motivo`: por que o item tirou essa nota, em uma linha. `semDados`: o sistema ainda não tem o dado para avaliar. */
 export interface ItemSaude { nome: string; pontos: number; max: number; motivo: string; semDados?: boolean; dica?: string }
-export interface Saude { score: number; faixa: "Saudável" | "Atenção" | "Crítica"; itens: ItemSaude[]; dicas: string[] }
+/** `alertas`: avisos que não entram na nota mas vêm antes de tudo em "O que fazer agora" (ex.: dívida ativa). */
+export interface Saude { score: number; faixa: "Saudável" | "Atenção" | "Crítica"; itens: ItemSaude[]; dicas: string[]; alertas: string[] }
 
 const n = (v: unknown) => Number(v ?? 0);
 const dec = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -96,6 +97,10 @@ export async function saudeEmpresa(empresaId: string): Promise<Saude> {
 
   const score = itens.reduce((s, i) => s + i.pontos, 0);
   const dicas = itens.filter((i) => i.dica).map((i) => i.dica!);
+  // Dívida ativa da União não entra na nota (a certidão federal já pesa), mas vira a primeira coisa a resolver
+  const divida = n(empresa.dividaAtivaTotal);
+  const alertas: string[] = [];
+  if (divida > 0) alertas.push(`Há ${divida.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} em dívida ativa da União (PGFN). Peça ao contador para parcelar ou negociar no Regularize: sem isso não sai certidão federal negativa nem crédito em banco público.`);
   // Hábitos que o sistema não mede, mas que o banco observa
   dicas.push(
     "Movimente as receitas da empresa na conta PJ e não misture gastos pessoais. Retire dinheiro só como pró-labore ou distribuição de lucros.",
@@ -105,5 +110,6 @@ export async function saudeEmpresa(empresaId: string): Promise<Saude> {
   // Sem regularidade fiscal completa a empresa não é "Saudável", mesmo com bom caixa
   const regular = ativa && faltam.length === 0 && credPJ !== "RESTRICAO" && !restr;
   const faixa = score >= 75 && regular ? "Saudável" : score >= 50 ? "Atenção" : "Crítica";
-  return { score, faixa, itens, dicas };
+  dicas.unshift(...alertas);
+  return { score, faixa, itens, dicas, alertas };
 }

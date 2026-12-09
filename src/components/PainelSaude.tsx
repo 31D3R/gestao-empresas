@@ -15,7 +15,7 @@ const cor = (f: Saude["faixa"]) => (f === "Saudável" ? "text-teal-700" : f === 
 /** `carregando`: nomes dos itens cuja consulta ainda não voltou (mostram "carregando" no lugar da nota). */
 export function PainelSaude({ saude, completo = true, carregando = [] }: { saude: Saude; completo?: boolean; carregando?: string[] }) {
   const esperando = new Set(carregando);
-  const dicas = saude.itens.filter((i) => i.dica && !esperando.has(i.nome)).map((i) => i.dica!);
+  const dicas = [...(saude.alertas ?? []), ...saude.itens.filter((i) => i.dica && !esperando.has(i.nome)).map((i) => i.dica!)];
   return (
     <div className="card space-y-4">
       <div className="flex items-end justify-between gap-3">
