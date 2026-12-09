@@ -60,6 +60,10 @@ model Empresa {
   scoreCredito      Int?
   creditoAtualizadoEm DateTime?
   observacoes       String?
+  // Só as vinculadas aparecem na aba Empresas (e no painel, relatórios e marketing).
+  // CNPJ consultado avulso fica só na aba Consultas até alguém clicar em "Vincular".
+  vinculada         Boolean   @default(false)
+  vinculadaEm       DateTime?
   criadoEm          DateTime  @default(now())
   atualizadoEm      DateTime  @updatedAt
 

@@ -8,14 +8,14 @@ export default async function Painel() {
   await exigir(...EQUIPE);
   const inicioMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const [empresas, socios, semConsent, restricao, custoMes, inativas] = await Promise.all([
-    db.empresa.count(),
+    db.empresa.count({ where: { vinculada: true } }),
     db.socio.count(),
     db.socio.count({ where: { consentimentoConsulta: false } }),
     db.socio.count({ where: { situacaoCredito: "RESTRICAO" } }),
     db.consulta.aggregate({ _sum: { custo: true }, where: { criadoEm: { gte: inicioMes } } }),
-    db.empresa.findMany({ where: { NOT: { situacaoCadastral: "ATIVA" }, situacaoCadastral: { not: null } }, select: { id: true, razaoSocial: true, situacaoCadastral: true } }),
+    db.empresa.findMany({ where: { vinculada: true, NOT: { situacaoCadastral: "ATIVA" }, situacaoCadastral: { not: null } }, select: { id: true, razaoSocial: true, situacaoCadastral: true } }),
   ]);
-  const empresasCert = await db.empresa.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, certidoes: true } });
+  const empresasCert = await db.empresa.findMany({ where: { vinculada: true }, select: { id: true, razaoSocial: true, nomeFantasia: true, certidoes: true } });
   const alertasCert = empresasCert.flatMap((e) => {
     const ult = ultimasPorTipo(e.certidoes);
     return TIPOS_CERTIDAO.map((t) => ({ e, t, st: statusCertidao(ult.get(t.tipo)) })).filter((x) => x.st === "VENCIDA" || x.st === "VENCENDO" || x.st === "PENDENCIA");

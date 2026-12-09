@@ -10,8 +10,8 @@ import { BaixarRelatorio } from "@/components/RelatorioPDF";
 export default async function Relatorios() {
   const s = await exigir();
   const empresas = s.perfil === "SOCIO"
-    ? s.socioId ? await db.empresa.findMany({ where: { socios: { some: { socioId: s.socioId } } } }) : []
-    : await db.empresa.findMany({ orderBy: { razaoSocial: "asc" } });
+    ? s.socioId ? await db.empresa.findMany({ where: { vinculada: true, socios: { some: { socioId: s.socioId } } } }) : []
+    : await db.empresa.findMany({ where: { vinculada: true }, orderBy: { razaoSocial: "asc" } });
   const inicio = new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), 1));
 
   const blocos = await Promise.all(empresas.map(async (e) => ({
