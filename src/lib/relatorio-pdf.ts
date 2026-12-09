@@ -162,11 +162,6 @@ export async function relatorioEmpresaPDF(empresaId: string, geradoPor: string) 
     f.y -= 14;
     f.texto(i.motivo, { tam: 8.5, cor: COR.suave, x: f.m + 62, apos: 4 });
   }
-  if (saude.dicas.length) {
-    f.y -= 4;
-    f.texto("O que fazer agora", { tam: 11, neg: true, apos: 2 });
-    saude.dicas.forEach((d, n) => f.texto(`${n + 1}. ${d}`, { tam: 9.5, x: f.m + 6, apos: 2 }));
-  }
 
   // Receita
   f.titulo("Receita Federal");
