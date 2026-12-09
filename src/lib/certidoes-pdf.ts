@@ -64,6 +64,9 @@ function situacaoPorTexto(t: string, tipo?: TipoCertidao): SituacaoCertidao | un
   if (/POSITIVA,? COM EFEITOS? DE NEGATIVA/.test(t)) return "POSITIVA_COM_EFEITO_NEGATIVA";
   // O CRF só é emitido quando a empresa está regular
   if (tipo === "FGTS" && /CERTIFICADO DE REGULARIDADE/.test(t) && !/IRREGULAR/.test(t)) return "NEGATIVA";
+  // O corpo vale mais que o título: a de BH se chama "Certidão Negativa de Débito" mesmo quando "CONSTA(M) ... DEBITOS"
+  if (tipo === "MUNICIPAL" && /NAO CONSTA(?:\(M\)|M)?\s.{0,120}?DEBITO/.test(t)) return "NEGATIVA";
+  if (tipo === "MUNICIPAL" && /\bCONSTA(?:\(M\)|M)?\s.{0,120}?DEBITO/.test(t)) return "POSITIVA";
   if (/CERTIDAO (NEGATIVA|DE DEBITOS TRIBUTARIOS NEGATIVA)|CDT NEGATIVA|\bNEGATIVA DE DEBITOS\b/.test(t)) return "NEGATIVA";
   if (/CERTIDAO POSITIVA|CDT POSITIVA|\bPOSITIVA DE DEBITOS\b|CONSTAM DEBITOS/.test(t)) return "POSITIVA";
   return undefined;
