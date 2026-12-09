@@ -1,6 +1,6 @@
 import type { Certidao } from "@prisma/client";
 import { dataBR } from "@/lib/documentos";
-import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, SITUACOES, statusCertidao, ESTILO_STATUS, ultimasPorTipo, linkEmissao, exigeGovBr, erroPedeLogin, explicarFalha } from "@/lib/certidoes";
 import { formatarCNPJ } from "@/lib/documentos";
 import { AbrirSiteCertidao } from "./AbrirSiteCertidao";
 import { EnviarPdfCertidao } from "./EnviarPdfCertidao";
@@ -27,15 +27,31 @@ export function Certidoes({ empresaId, cnpj, uf, municipio, certidoes, carregand
           // Estadual que só sai com gov.br (MG sempre; outros estados quando o fornecedor pede login): guia a emissão manual
           const manual = statusCertidao(c) !== "OK" && (exigeGovBr(t.tipo, uf ?? null) || (t.tipo === "ESTADUAL" && erroPedeLogin(falhas[t.tipo]?.erro)));
           const mg = uf?.trim().toUpperCase() === "MG";
+          const f = !manual && statusCertidao(c) !== "OK" ? falhas[t.tipo] : undefined;
+          const motivo = f ? explicarFalha(t.tipo, f.erro) : null;
           return (
             <div key={t.tipo} className="rounded-lg border border-slate-200 p-3 text-sm">
               <p className="font-medium">{t.nome}</p>
-              {carregando.includes(t.tipo) ? <p className="mt-1"><Carregando /></p> : <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>}
-              {!carregando.includes(t.tipo) && !manual && falhas[t.tipo] && statusCertidao(c) !== "OK" && (
-                <p className="mt-1 text-xs text-amber-800">Consulta de {dataBR(falhas[t.tipo].em)} não deu certo: {falhas[t.tipo].erro}</p>
+              {carregando.includes(t.tipo) ? (
+                <p className="mt-1"><Carregando /></p>
+              ) : motivo && !c ? (
+                <span className={`tag mt-1 ${motivo.cls}`}>{motivo.rotulo}</span>
+              ) : (
+                <span className={`tag mt-1 ${st.cls}`}>{st.rotulo}</span>
+              )}
+              {!carregando.includes(t.tipo) && f && motivo && (
+                <div className="mt-2 space-y-1 text-xs">
+                  {c && <p className="font-medium text-slate-700">Nova consulta: {motivo.rotulo.toLowerCase()}</p>}
+                  <p className="text-slate-700"><b>O que houve:</b> {motivo.oQue}</p>
+                  <p className="text-slate-700"><b>O que fazer:</b> {motivo.fazer}</p>
+                  <details className="text-slate-500">
+                    <summary className="cursor-pointer">detalhe técnico ({dataBR(f.em)})</summary>
+                    <p className="mt-1">{f.erro}</p>
+                  </details>
+                </div>
               )}
               {c && <p className="mt-1 text-xs text-slate-500">Emitida {dataBR(c.emitidaEm)}{c.validade ? ` · válida até ${dataBR(c.validade)}` : ""}</p>}
-              {c?.provedor && <p className="text-xs text-slate-500">Consulta automática</p>}
+              {c && <p className="text-xs text-slate-500">{c.provedor ? "Lida automaticamente no site do órgão" : "Registrada pela equipe"}</p>}
               {c?.mensagem && st.rotulo !== "Em dia" && <p className="mt-1 text-xs text-red-700">{c.mensagem}</p>}
               {c?.arquivoUrl && <a href={c.arquivoUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-teal-800 underline">ver comprovante</a>}
               {manual ? (
