@@ -2,7 +2,7 @@ import type { TipoCertidao, SituacaoCertidao } from "@prisma/client";
 
 export const TIPOS_CERTIDAO: { tipo: TipoCertidao; nome: string; link?: string }[] = [
   // Endereços conferidos em 03/12/2026. A Receita trocou o serviço antigo (solucoes.receita...) pelo novo em 2025.
-  { tipo: "FEDERAL", nome: "Federal (Receita/PGFN)", link: "https://servicos.receitafederal.gov.br/servico/certidoes/#/home" },
+  { tipo: "FEDERAL", nome: "Federal (Receita/PGFN)", link: "https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj" },
   { tipo: "FGTS", nome: "FGTS (CRF Caixa)", link: "https://consulta-crf.caixa.gov.br/" },
   { tipo: "TRABALHISTA", nome: "Trabalhista (CNDT/TST)", link: "https://cndt-certidao.tst.jus.br/" },
   { tipo: "ESTADUAL", nome: "Estadual (SEFAZ)" },
@@ -16,6 +16,11 @@ const SITE_ESTADUAL: Record<string, string> = {
 };
 
 /** Link de emissão no site oficial para este tipo, considerando a UF da empresa. */
+/** Sites municipais conferidos (cidade sem acento em maiúsculas / UF). */
+const SITE_MUNICIPAL: Record<string, string> = {
+  "BELO HORIZONTE/MG": "https://cnd.pbh.gov.br/CNDOnline/",
+};
+
 export function linkEmissao(tipo: TipoCertidao, uf?: string | null, municipio?: string | null) {
   if (tipo === "ESTADUAL") {
     const sigla = uf?.trim().toUpperCase();
@@ -23,7 +28,11 @@ export function linkEmissao(tipo: TipoCertidao, uf?: string | null, municipio?: 
     // Sem site conferido para o estado: abre a busca já com a UF (a Sefaz de cada estado tem o seu)
     return SITE_ESTADUAL[sigla] ?? `https://www.google.com/search?q=${encodeURIComponent(`emitir certidão negativa de débitos estaduais sefaz ${sigla}`)}`;
   }
-  // Cada prefeitura tem o seu site: abre a busca já com a cidade da empresa
+  // Cada prefeitura tem o seu site: as conferidas abrem direto; as outras, a busca já com a cidade da empresa
+  if (tipo === "MUNICIPAL") {
+    const chave = `${(municipio ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase()}/${uf?.trim().toUpperCase() ?? ""}`;
+    if (SITE_MUNICIPAL[chave]) return SITE_MUNICIPAL[chave];
+  }
   if (tipo === "MUNICIPAL")
     return municipio ? `https://www.google.com/search?q=${encodeURIComponent(`certidão negativa de débitos municipais prefeitura ${municipio} ${uf ?? ""}`.trim())}` : undefined;
   return TIPOS_CERTIDAO.find((t) => t.tipo === tipo)?.link;
