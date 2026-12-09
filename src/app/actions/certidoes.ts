@@ -22,6 +22,7 @@ export async function registrarCertidao(empresaId: string, form: FormData) {
     },
   });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   revalidatePath("/");
 }
 
@@ -82,6 +83,7 @@ export async function enviarPdfCertidao(empresaId: string, tipo: TipoCertidao, _
   });
   await db.certidao.update({ where: { id: c.id }, data: { arquivoUrl: `/api/certidoes/${c.id}/arquivo` } });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   revalidatePath("/");
   const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
   return {
@@ -139,6 +141,7 @@ export async function enviarPrintCertidao(empresaId: string, tipo: TipoCertidao,
   });
   await db.certidao.update({ where: { id: c.id }, data: { arquivoUrl: `/api/certidoes/${c.id}/arquivo` } });
   revalidatePath(`/empresas/${empresaId}`);
+  revalidatePath(`/consultas/${empresaId}`);
   revalidatePath("/");
   const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
   return {
