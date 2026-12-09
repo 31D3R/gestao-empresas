@@ -3,11 +3,20 @@ import { soDigitos } from "@/lib/documentos";
 
 /**
  * Lê o PDF oficial de uma certidão e tira dele situação, validade, emissão e código.
- * Só aceita PDF com texto (o que os sites oficiais geram). Foto ou print não entra:
+ * Só aceita PDF com texto (o que os sites oficiais geram). Print entra por outro caminho (enviarPrintCertidao), sem leitura:
  * pode ser editado e a leitura por imagem erra mais.
  */
 
 export const TAMANHO_MAX_PDF = 3 * 1024 * 1024;
+export const TAMANHO_MAX_PRINT = 4 * 1024 * 1024;
+
+/** Tipo da imagem pelos primeiros bytes (não confia na extensão nem no navegador). */
+export function tipoImagem(b: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 12 && String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
 
 export interface LidoDoPdf {
   tipo?: TipoCertidao;
@@ -55,6 +64,9 @@ function situacaoPorTexto(t: string, tipo?: TipoCertidao): SituacaoCertidao | un
   if (/POSITIVA,? COM EFEITOS? DE NEGATIVA/.test(t)) return "POSITIVA_COM_EFEITO_NEGATIVA";
   // O CRF só é emitido quando a empresa está regular
   if (tipo === "FGTS" && /CERTIFICADO DE REGULARIDADE/.test(t) && !/IRREGULAR/.test(t)) return "NEGATIVA";
+  // O corpo vale mais que o título: a de BH se chama "Certidão Negativa de Débito" mesmo quando "CONSTA(M) ... DEBITOS"
+  if (tipo === "MUNICIPAL" && /NAO CONSTA(?:\(M\)|M)?\s.{0,120}?DEBITO/.test(t)) return "NEGATIVA";
+  if (tipo === "MUNICIPAL" && /\bCONSTA(?:\(M\)|M)?\s.{0,120}?DEBITO/.test(t)) return "POSITIVA";
   if (/CERTIDAO (NEGATIVA|DE DEBITOS TRIBUTARIOS NEGATIVA)|CDT NEGATIVA|\bNEGATIVA DE DEBITOS\b/.test(t)) return "NEGATIVA";
   if (/CERTIDAO POSITIVA|CDT POSITIVA|\bPOSITIVA DE DEBITOS\b|CONSTAM DEBITOS/.test(t)) return "POSITIVA";
   return undefined;
