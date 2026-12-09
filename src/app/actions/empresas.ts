@@ -116,7 +116,7 @@ export async function tentarCertidoes(empresaId: string, pedidas: string[]): Pro
   if (!tipos.length) return { iniciou: false, aviso: "Nenhuma certidão para tentar de novo." };
   const prontas = await prepararCertidoes(empresaId, tipos);
   if (prontas === null) return { iniciou: false, aviso: "Já tem uma consulta em andamento para esta empresa. Aguarde terminar." };
-  if (!prontas.length) return { iniciou: false, aviso: "Esta certidão não tem emissão automática. Emita no site oficial e envie o PDF." };
+  if (!prontas.length) return { iniciou: false, aviso: "Nada para tentar: a certidão já está em dia ou não tem emissão automática (emita no site oficial e envie o PDF)." };
   tentarCertidoesEmSegundoPlano(empresaId, s.id, prontas);
   revalidatePath(`/empresas/${empresaId}`);
   return { iniciou: true };

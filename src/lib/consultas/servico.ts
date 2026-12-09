@@ -1,7 +1,7 @@
 import { Prisma, type TipoCertidao } from "@prisma/client";
 import { db } from "@/lib/db";
 import { vincularSociosDaReceita } from "@/lib/qsa";
-import { TIPOS_CERTIDAO, exigeGovBr, falhaPermanente, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
+import { TIPOS_CERTIDAO, erroPedeLogin, exigeGovBr, falhaPermanente, statusCertidao, ultimasPorTipo } from "@/lib/certidoes";
 export { falhaPermanente };
 import { provedorCNPJ, provedorCertidoes, provedorCredito } from "./index";
 import type { DadosCNPJ, ProvedorCertidoes } from "./tipos";
@@ -167,8 +167,22 @@ export async function prepararCertidoes(empresaId: string, pedidas: TipoCertidao
   const p = provedorCertidoes();
   if (!p) return [];
   if ((await emAndamento(empresaId)).length) return null;
-  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, select: { uf: true } });
-  const tipos = pedidas.filter((t) => p.tipos.includes(t) && !exigeGovBr(t, e.uf));
+  // Confere de novo aqui (página velha ou pedido direto): não paga por certidão em dia nem por falha que nunca resolve
+  const e = await db.empresa.findUniqueOrThrow({ where: { id: empresaId }, select: { uf: true, certidoes: true } });
+  const ult = ultimasPorTipo(e.certidoes);
+  const consultas = await db.consulta.findMany({
+    where: { empresaId, tipo: { in: pedidas.map((t) => `CERTIDAO_${t}` as const) } },
+    orderBy: { criadoEm: "desc" }, select: { tipo: true, sucesso: true, erro: true },
+  });
+  const ultimaFalha = (t: TipoCertidao) => {
+    const c = consultas.find((x) => x.tipo === `CERTIDAO_${t}`);
+    return c && !c.sucesso ? c.erro : null;
+  };
+  const tipos = pedidas.filter((t) => {
+    const erro = ultimaFalha(t);
+    return p.tipos.includes(t) && !exigeGovBr(t, e.uf) && statusCertidao(ult.get(t)) !== "OK"
+      && !falhaPermanente(erro) && !(t === "ESTADUAL" && erroPedeLogin(erro));
+  });
   if (!tipos.length) return [];
   if (!(await reservar(empresaId))) return null;
   await marcar(empresaId, tipos as ItemAndamento[]);
