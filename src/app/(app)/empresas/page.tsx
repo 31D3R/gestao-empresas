@@ -12,7 +12,7 @@ export const maxDuration = 300;
 
 export default async function Empresas() {
   await exigir(...EQUIPE);
-  const empresas = await db.empresa.findMany({ orderBy: { razaoSocial: "asc" }, include: { _count: { select: { socios: true } } } });
+  const empresas = await db.empresa.findMany({ where: { vinculada: true }, orderBy: { razaoSocial: "asc" }, include: { _count: { select: { socios: true } } } });
   const andamento = await todosEmAndamento();
   const naReceita = new Set(andamento.filter((a) => a.item === "RECEITA").map((a) => a.empresaId));
   const consultando = new Set(andamento.map((a) => a.empresaId));
@@ -22,8 +22,8 @@ export default async function Empresas() {
       <h1 className="h1">Empresas</h1>
       <div className="card">
         <h2 className="mb-3 font-semibold">Nova empresa</h2>
-        <FormCNPJ />
-        <p className="mt-2 text-xs text-slate-500">Buscamos os dados na Receita (razão social, situação, CNAEs, endereço e quadro societário).</p>
+        <FormCNPJ vincular />
+        <p className="mt-2 text-xs text-slate-500">Buscamos os dados na Receita (razão social, situação, CNAEs, endereço e quadro societário) e a empresa já entra nesta lista. Para só consultar um CNPJ, sem cadastrar, use a aba <Link href="/consultas" className="underline">Consultas e custos</Link>.</p>
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="tabela">
@@ -39,7 +39,7 @@ export default async function Empresas() {
                 <td>{consultando.has(e.id) ? <Carregando /> : <span className="text-xs text-slate-500">{e.receitaAtualizadaEm ? `atualizada ${dataBR(e.receitaAtualizadaEm)}` : "—"}</span>}</td>
               </tr>
             ))}
-            {!empresas.length && <tr><td colSpan={6} className="py-8 text-center text-slate-500">Nenhuma empresa cadastrada.</td></tr>}
+            {!empresas.length && <tr><td colSpan={6} className="py-8 text-center text-slate-500">Nenhuma empresa vinculada. Consulte um CNPJ acima ou vincule um já consultado na aba Consultas e custos.</td></tr>}
           </tbody>
         </table>
       </div>

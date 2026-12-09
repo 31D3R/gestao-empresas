@@ -6,6 +6,7 @@ import { dataHoraBR } from "@/lib/datas";
 export default async function Marketing() {
   await exigir("ADMIN", "MARKETING");
   const empresas = await db.empresa.findMany({
+    where: { vinculada: true },
     orderBy: { razaoSocial: "asc" },
     select: {
       id: true, razaoSocial: true, nomeFantasia: true, siteUrl: true,

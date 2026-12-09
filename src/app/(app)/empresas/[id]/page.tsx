@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { exigir, EQUIPE } from "@/lib/auth";
 import { brl, dataBR, dataHoraBR, formatarCNPJ, formatarCPF } from "@/lib/documentos";
-import { vincularSocio, desvincularSocio, excluirEmpresa } from "@/app/actions/empresas";
+import { vincularSocio, desvincularSocio, excluirEmpresa, vincularEmpresa, desvincularEmpresa } from "@/app/actions/empresas";
 import { BotaoExcluir } from "@/components/BotaoExcluir";
 import { FormEmpresa } from "@/components/FormEmpresa";
 import { Certidoes } from "@/components/Certidoes";
@@ -60,12 +60,22 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/empresas" className="text-sm text-slate-500">← Empresas</Link>
+          {e.vinculada ? <Link href="/empresas" className="text-sm text-slate-500">← Empresas</Link> : <Link href="/consultas" className="text-sm text-slate-500">← Consultas</Link>}
           <h1 className="h1">{e.nomeFantasia || e.razaoSocial}</h1>
           <p className="text-sm text-slate-500">{e.razaoSocial} · {formatarCNPJ(e.cnpj)}</p>
         </div>
-        <div className="flex gap-2"><Link href={`/empresas/${e.id}/financeiro`} className="btn">Financeiro</Link><Link href={`/empresas/${e.id}/presenca`} className="btn">Site e Instagram</Link>{sessao.perfil === "ADMIN" && <BotaoExcluir acao={excluirEmpresa.bind(null, e.id)} aviso={`Excluir ${e.razaoSocial}? Todo o financeiro, as certidões e os vínculos com sócios desta empresa serão apagados. Os cadastros dos sócios continuam. Não dá para desfazer.`} />}</div>
+        <div className="flex gap-2"><Link href={`/empresas/${e.id}/financeiro`} className="btn">Financeiro</Link><Link href={`/empresas/${e.id}/presenca`} className="btn">Site e Instagram</Link>{e.vinculada && <form action={desvincularEmpresa.bind(null, e.id)}><button className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" title="Sai da aba Empresas e volta para a lista de CNPJs consultados. Nada é apagado.">Desvincular</button></form>}{sessao.perfil === "ADMIN" && <BotaoExcluir acao={excluirEmpresa.bind(null, e.id)} aviso={`Excluir ${e.razaoSocial}? Todo o financeiro, as certidões e os vínculos com sócios desta empresa serão apagados. Os cadastros dos sócios continuam. Não dá para desfazer.`} />}</div>
       </div>
+
+      {!e.vinculada && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50">
+          <div>
+            <p className="font-semibold text-amber-900">CNPJ só consultado: ainda não está na aba Empresas.</p>
+            <p className="text-xs text-amber-900">Os resultados ficam guardados na aba Consultas e custos. Vincule para acompanhar esta empresa na aba Empresas, no painel e nos relatórios.</p>
+          </div>
+          <form action={vincularEmpresa.bind(null, e.id)}><button className="btn">Vincular à aba Empresas</button></form>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card space-y-2 text-sm lg:col-span-1">

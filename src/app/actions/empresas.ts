@@ -20,7 +20,11 @@ const txt = (f: FormData, k: string) => {
 };
 
 /** Consulta o CNPJ no provedor, registra o custo e cria ou atualiza a empresa. */
-export async function consultarCNPJ(_: unknown, form: FormData) {
+/**
+ * Consulta o CNPJ e grava o resultado. Vindo da aba Empresas (`vincular`), já entra na lista de empresas;
+ * vindo da aba Consultas, fica só como consulta até alguém clicar em "Vincular".
+ */
+export async function consultarCNPJ(vincular: boolean, _: unknown, form: FormData) {
   const s = await exigir(...EQUIPE);
   const cnpj = soDigitos(String(form.get("cnpj") || ""));
   if (!validarCNPJ(cnpj)) return { erro: "CNPJ inválido." };
@@ -32,9 +36,10 @@ export async function consultarCNPJ(_: unknown, form: FormData) {
   let empresaId = existente?.id;
   if (r.ok && r.dados) {
     const campos = camposDaReceita(r.dados);
+    const vinculo = vincular && !existente?.vinculada ? { vinculada: true, vinculadaEm: new Date() } : {};
     const e = existente
-      ? await db.empresa.update({ where: { id: existente.id }, data: campos })
-      : await db.empresa.create({ data: { cnpj, ...campos } });
+      ? await db.empresa.update({ where: { id: existente.id }, data: { ...campos, ...vinculo } })
+      : await db.empresa.create({ data: { cnpj, ...campos, ...vinculo } });
     empresaId = e.id;
   }
   await db.consulta.create({
@@ -56,7 +61,22 @@ export async function consultarCNPJ(_: unknown, form: FormData) {
   const id = empresaId!;
   if (await prepararConsultas(id)) rodarEmSegundoPlano(id, s.id, false);
   revalidatePath("/empresas");
+  revalidatePath("/consultas");
   redirect(`/empresas/${id}`);
+}
+
+/** Botão "Vincular": a empresa consultada passa a aparecer na aba Empresas. */
+export async function vincularEmpresa(id: string) {
+  await exigir(...EQUIPE);
+  await db.empresa.update({ where: { id }, data: { vinculada: true, vinculadaEm: new Date() } });
+  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
+}
+
+/** Tira da aba Empresas sem apagar nada: consultas, certidões e financeiro continuam, e ela volta para a aba Consultas. */
+export async function desvincularEmpresa(id: string) {
+  await exigir(...EQUIPE);
+  await db.empresa.update({ where: { id }, data: { vinculada: false, vinculadaEm: null } });
+  for (const r of ["/empresas", "/consultas", `/empresas/${id}`, "/", "/relatorios", "/marketing"]) revalidatePath(r);
 }
 
 export async function salvarEmpresa(id: string, _: unknown, form: FormData) {
